@@ -120,6 +120,26 @@ class Settings(BaseSettings):
     vozd_scheduler_tick_seconds: float = 60.0
     vozd_comments_refresh_days_default: int = 7
 
+    # ── Жалобы и отчёты (см. app/use_case/complaints) ──────────────────────
+    # SMTP для отправки жалоб и отчётов регулятору. Пустой smtp_host — отправка
+    # невозможна (запрос с dry_run=false завершится ошибкой 503).
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    # Адрес отправителя; пустой — берётся smtp_user
+    smtp_from: str = ""
+    # STARTTLS на обычном порту (587); для SMTPS (порт 465) включить smtp_use_ssl
+    smtp_starttls: bool = True
+    smtp_use_ssl: bool = False
+    smtp_timeout_seconds: float = 20.0
+    # Безопасный дефолт: пока явно не выключено, письма только формируются и
+    # пишутся в журнал (status=dry_run), но реально не уходят. Для боевой отправки:
+    # REPORT_DISPATCH_DRY_RUN=false. Переопределяется полем dry_run в запросе.
+    report_dispatch_dry_run: bool = True
+    # Сколько постов сюжета (по убыванию свежести) уходит в LLM при отчёте регулятору
+    regulator_report_max_posts: int = 20
+
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"

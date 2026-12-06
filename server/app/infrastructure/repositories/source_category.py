@@ -7,6 +7,8 @@ from sqlalchemy.orm import selectinload
 
 from app.infrastructure.db.orm.models import Source, SourceCategoryModel
 
+_OMIT = object()
+
 
 async def get_category(
     db: AsyncSession, name: str, *, load_sources: bool = False
@@ -39,8 +41,11 @@ async def create_category(
     *,
     name: str,
     description: str | None,
+    decision_center_email: str | None = None,
 ) -> SourceCategoryModel:
-    obj = SourceCategoryModel(name=name, description=description)
+    obj = SourceCategoryModel(
+        name=name, description=description, decision_center_email=decision_center_email
+    )
     db.add(obj)
     await db.flush()
     await db.refresh(obj)
@@ -53,11 +58,15 @@ async def update_category(
     *,
     name: str | None = None,
     description: str | None = None,
+    decision_center_email: str | None | object = _OMIT,
 ) -> SourceCategoryModel:
     if name is not None:
         obj.name = name
     if description is not None:
         obj.description = description
+    # _OMIT — поле не трогаем; None — адрес очищается
+    if decision_center_email is not _OMIT:
+        obj.decision_center_email = decision_center_email
     await db.flush()
     await db.refresh(obj)
     return obj

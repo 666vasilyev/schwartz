@@ -21,6 +21,7 @@ from app.presentation.api.routes.auth import router as auth_router
 from app.presentation.api.routes.clusters import router as clusters_router
 from app.presentation.api.routes.source_categories import router as source_categories_router
 from app.presentation.api.routes.collection import router as collection_router
+from app.presentation.api.routes.complaints import router as complaints_router
 from app.presentation.api.routes.posts import router as posts_router
 from app.presentation.api.routes.schedule import router as schedule_router
 from app.presentation.api.routes.vk import router as vk_router
@@ -137,6 +138,7 @@ app.include_router(schedule_router)
 app.include_router(clusters_router)
 app.include_router(source_categories_router)
 app.include_router(llm_settings_router)
+app.include_router(complaints_router)
 app.include_router(analytics_router)
 app.include_router(vozd_analytics_router)
 app.include_router(vozd_profiling_router)

@@ -85,6 +85,8 @@ async def execute(db: AsyncSession, body: SourceCreateRequest) -> SourceRead:
                 region_hint=body.region_hint,
                 topic_hint=body.topic_hint,
                 owner_id=body.owner_id,
+                moderation_email=body.moderation_email,
+                local_authority_email=body.local_authority_email,
                 category_names=category_names,
             )
             logger.info("source_registered_telegram", source_id=row.id, url=norm)
@@ -119,6 +121,8 @@ async def execute(db: AsyncSession, body: SourceCreateRequest) -> SourceRead:
                 region_hint=body.region_hint,
                 topic_hint=body.topic_hint,
                 owner_id=body.owner_id,
+                moderation_email=body.moderation_email,
+                local_authority_email=body.local_authority_email,
                 category_names=category_names,
             )
             logger.info("source_registered_rss", source_id=row.id, url=norm)
@@ -155,6 +159,8 @@ async def execute(db: AsyncSession, body: SourceCreateRequest) -> SourceRead:
             region_hint=body.region_hint,
             topic_hint=body.topic_hint,
             owner_id=body.owner_id,
+            moderation_email=body.moderation_email,
+            local_authority_email=body.local_authority_email,
             category_names=category_names,
         )
         logger.info("source_registered", source_id=row.id, url=norm, vk_owner_id=vk_owner_id)

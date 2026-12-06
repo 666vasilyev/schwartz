@@ -31,7 +31,12 @@ async def create(db: AsyncSession, body: SourceCategoryCreateRequest) -> SourceC
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Категория с именем '{body.name}' уже существует",
         )
-    obj = await create_category(db, name=body.name, description=body.description)
+    obj = await create_category(
+        db,
+        name=body.name,
+        description=body.description,
+        decision_center_email=body.decision_center_email,
+    )
     await db.commit()
     return SourceCategoryRead.model_validate(obj)
 
@@ -68,7 +73,12 @@ async def patch(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Категория с именем '{body.name}' уже существует",
             )
-    obj = await update_category(db, obj, name=body.name, description=body.description)
+    email_kw = (
+        {"decision_center_email": body.decision_center_email}
+        if "decision_center_email" in body.model_fields_set
+        else {}
+    )
+    obj = await update_category(db, obj, name=body.name, description=body.description, **email_kw)
     await db.commit()
     return SourceCategoryRead.model_validate(obj)
 

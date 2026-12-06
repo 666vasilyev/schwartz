@@ -22,6 +22,7 @@ from .collection_job import (
     update_job,
 )
 from .common import utcnow
+from .dispatch_log import add_dispatch_log, get_dispatch_log, list_dispatch_logs
 from .post import (
     get_post_by_id,
     get_post_by_source_and_external,
@@ -94,6 +95,10 @@ from .story_cluster import (
 )
 
 __all__ = [
+    # dispatch log (жалобы и отчёты)
+    "add_dispatch_log",
+    "get_dispatch_log",
+    "list_dispatch_logs",
     # collection jobs
     "add_job_log",
     "cancel_job",

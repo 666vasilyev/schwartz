@@ -58,6 +58,8 @@ class SourceCategoryModel(Base):
 
     name: Mapped[str] = mapped_column(String(255), primary_key=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Адрес центра принятия решений для отчётов (копия отчёта регулятору, см. use_case/complaints)
+    decision_center_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -135,6 +137,12 @@ class Source(Base):
     language_hint: Mapped[str | None] = mapped_column(String(16), nullable=True)
     region_hint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     topic_hint: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    # Контакты для жалоб и отчётов (см. use_case/complaints):
+    # модерация/администрация площадки — меры предотвращения;
+    # орган местной власти — меры купирования.
+    moderation_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    local_authority_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # User/org binding
     owner_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
@@ -785,6 +793,44 @@ class LemmaBufferEntry(Base):
     last_seen_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class ReportDispatchLog(Base):
+    """
+    Журнал отправки жалоб и отчётов (use_case/complaints): одна запись на одного адресата.
+
+    Фиксирует дату и время, идентификатор угрозы (threat_type + threat_id: пост или кластер),
+    тип меры реагирования (prevention — предотвращение, containment — купирование), адресата
+    и полный текст сформированного документа. Записи не изменяются и не удаляются.
+    status: sent — письмо ушло; dry_run — сформировано, но не отправлено; failed — ошибка (см. error).
+    """
+
+    __tablename__ = "report_dispatch_logs"
+    __table_args__ = (
+        Index("ix_report_dispatch_logs_threat", "threat_type", "threat_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+    )
+    # complaint — жалоба по посту; regulator_report — отчёт по связке новостей
+    kind: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    threat_type: Mapped[str] = mapped_column(String(16), nullable=False)  # post | cluster
+    threat_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # Код из справочника направлений (services/complaints/directions.py)
+    direction: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    measure: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    recipient_role: Mapped[str] = mapped_column(String(32), nullable=False)
+    recipient_email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    source_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("sources.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    subject: Mapped[str] = mapped_column(String(512), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sent_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 # ─── Проекты: изоляция wall / vozd ──────────────────────────────────────────

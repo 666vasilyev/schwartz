@@ -49,6 +49,8 @@ async def add_source(
     category_names: list[str] | None = None,
     extra: dict | None = None,
     source_metadata: dict | None = None,
+    moderation_email: str | None = None,
+    local_authority_email: str | None = None,
 ) -> Source:
     row = Source(
         url=url,
@@ -71,6 +73,8 @@ async def add_source(
         owner_id=owner_id,
         extra=extra,
         source_metadata=source_metadata,
+        moderation_email=moderation_email,
+        local_authority_email=local_authority_email,
     )
     if category_names:
         row.categories = await _load_categories(db, category_names)
@@ -131,6 +135,8 @@ async def update_source(
     source_metadata: dict | None | object = _OMIT,
     image_filename: str | None | object = _OMIT,
     image_updated_at: datetime | None | object = _OMIT,
+    moderation_email: str | None | object = _OMIT,
+    local_authority_email: str | None | object = _OMIT,
 ) -> Source | None:
     row = await get_source_by_id(db, source_id)
     if row is None:
@@ -166,6 +172,8 @@ async def update_source(
         "source_metadata": source_metadata,
         "image_filename": image_filename,
         "image_updated_at": image_updated_at,
+        "moderation_email": moderation_email,
+        "local_authority_email": local_authority_email,
     }
     for attr, value in fields.items():
         if value is not _OMIT:

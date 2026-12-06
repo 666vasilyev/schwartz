@@ -16,6 +16,7 @@ _CSV_FIELDS = [
     "id", "name", "url", "source_type", "username",
     "external_id", "description", "status", "priority", "fetch_interval_minutes",
     "language_hint", "region_hint", "topic_hint", "owner_id",
+    "moderation_email", "local_authority_email",
     "error_count", "auth_required", "created_at", "updated_at",
 ]
 

@@ -67,6 +67,11 @@ class Events:
     WORKER_SHUTDOWN = "worker.shutdown"
     WORKER_UNEXPECTED_ERROR = "worker.unexpected_error"
 
+    # ── Complaints / отчёты регулятору ─────────────────────────────────────
+    COMPLAINT_DISPATCH_SENT = "complaint.dispatch.sent"
+    COMPLAINT_DISPATCH_DRY_RUN = "complaint.dispatch.dry_run"
+    COMPLAINT_DISPATCH_FAILED = "complaint.dispatch.failed"
+
     # ── HTTP requests (middleware) ─────────────────────────────────────────
     HTTP_REQUEST_STARTED = "http.request.started"
     HTTP_REQUEST_FINISHED = "http.request.finished"

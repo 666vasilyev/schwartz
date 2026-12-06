@@ -3,9 +3,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from app.infrastructure.db.orm.models import SourceStatus, SourceType
+from app.utils.emails import normalize_email
 from app.utils.source_image import build_source_image_url
 
 
@@ -28,6 +29,17 @@ class SourceCreateRequest(BaseModel):
     topic_hint: str | None = Field(None, max_length=255)
     owner_id: int | None = None
     category_names: list[str] = Field(default_factory=list, description="Имена категорий из /api/v1/source-categories")
+    moderation_email: str | None = Field(
+        None, max_length=255, description="Почта модерации/администрации площадки (жалоба-предотвращение)"
+    )
+    local_authority_email: str | None = Field(
+        None, max_length=255, description="Почта органа местной власти (жалоба-купирование, отчёты регулятору)"
+    )
+
+    @field_validator("moderation_email", "local_authority_email")
+    @classmethod
+    def _check_emails(cls, v: str | None) -> str | None:
+        return normalize_email(v)
 
 
 class SourceUpdateRequest(BaseModel):
@@ -51,7 +63,15 @@ class SourceUpdateRequest(BaseModel):
     topic_hint: str | None = Field(None, max_length=255)
     owner_id: int | None = None
     category_names: list[str] | None = None
+    moderation_email: str | None = Field(None, max_length=255, description="Пустая строка/null — очистить")
+    local_authority_email: str | None = Field(None, max_length=255, description="Пустая строка/null — очистить")
     # Legacy fields
+
+    @field_validator("moderation_email", "local_authority_email")
+    @classmethod
+    def _check_emails(cls, v: str | None) -> str | None:
+        return normalize_email(v)
+
     vk_owner_id: int | None = None
     error_message: str | None = None
     last_run_at: datetime | None = None
@@ -101,6 +121,8 @@ class SourceRead(BaseModel):
     topic_hint: str | None = None
     owner_id: int | None = None
     category_names: list[str] = Field(default_factory=list)
+    moderation_email: str | None = None
+    local_authority_email: str | None = None
     source_metadata: dict | None = None
     # Сырые поля картинки не отдаём наружу — наружу торчит только image_url.
     image_filename: str | None = Field(None, exclude=True)
