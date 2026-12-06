@@ -43,7 +43,7 @@ from app.utils.logger import get_logger
 logger = get_logger(__name__)
 
 PROMPT_NAME = "user_groups_classification_system"
-MAX_TOKENS = 1200
+MAX_TOKENS = 2000  # 22 числовых поля + возможная markdown-обёртка модели — с запасом
 
 TEMPERAMENT_PRIMARY_MIN = 0.4  # ниже этого — «mixed» (смешанный темперамент)
 PSYCHOTYPE_MIN = 0.2  # выше — попадает в подгруппу; пользователь может быть в нескольких

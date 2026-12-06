@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import BigInteger, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.infrastructure.clients import llm_registry
@@ -40,7 +40,7 @@ from app.utils.logger import get_logger
 logger = get_logger(__name__)
 
 PROMPT_NAME = "user_role_system"
-MAX_TOKENS = 400
+MAX_TOKENS = 700  # с запасом: модель иногда оборачивает ответ в ```json и тратит токены на это
 SAMPLE_TEXTS = 12  # сколько примеров постов/комментариев пользователя показать модели
 TEXT_LIMIT = 400
 
@@ -99,7 +99,7 @@ async def _activity(db, user: VozdUser, sources: list[Source], flt) -> dict[str,
         rows = (
             await db.execute(
                 select(Post)
-                .where(Post.source_id.in_(src_ids), Post.payload["author_id"].as_integer() == user.external_id)
+                .where(Post.source_id.in_(src_ids), Post.payload["author_id"].astext.cast(BigInteger) == user.external_id)
                 .order_by(Post.published_at.desc().nulls_last())
                 .limit(500)
             )
