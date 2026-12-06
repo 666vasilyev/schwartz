@@ -39,7 +39,8 @@ logger = get_logger(__name__)
 PROMPT_NAME = "value_lemma_classify_system"
 MIN_TOKEN_LEN = 3
 MIN_COUNT_FOR_NEW_LEMMA = 2  # сколько раз незнакомая лемма должна встретиться, чтобы её вообще смотреть
-MAX_NEW_LEMMAS_PER_RUN = 25  # ограничение на число обращений к LLM за один пересчёт одного пользователя
+MAX_NEW_LEMMAS_PER_RUN = 16  # ограничение на число обращений к LLM за один пересчёт одного пользователя
+LEMMA_CLASSIFY_CONCURRENCY = 4  # сколько лемм классифицировать параллельно (иначе 16 * ~15-45с подряд = минуты)
 MAX_CANDIDATE_CONTEXT = 200
 
 _JOBS: dict[tuple[int, int], dict[str, Any]] = {}
@@ -156,6 +157,27 @@ def normalize_llm_categories(raw: Any, known_names: set[str]) -> list[str]:
     return out[:3]
 
 
+async def _classify_one_lemma(
+    system: str,
+    lemma: str,
+    context: str,
+    known: set[str],
+    provider: str | None,
+    model: str | None,
+    sem: asyncio.Semaphore,
+) -> tuple[str, list[str] | None]:
+    """Один вызов LLM под семафором (ограничение конкурентности) — None вторым элементом
+    значит «не удалось классифицировать», отличимо от [] «ни одна категория не подошла»."""
+    async with sem:
+        message = f"Лемма: {lemma}\nКонтекст: {context or '—'}"
+        try:
+            raw = await ask_llm_json(message, system=system, temperature=0.1, max_tokens=500, provider=provider, model=model)
+            return lemma, normalize_llm_categories(raw, known)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("vozd_value_lemma_classify_failed", lemma=lemma, error=str(exc)[:300])
+            return lemma, None
+
+
 async def classify_unknown_lemmas(
     db,
     candidates: list[tuple[str, str]],  # (lemma, контекст-фрагмент)
@@ -167,7 +189,13 @@ async def classify_unknown_lemmas(
     результат в реестр (source="llm"). Возвращает {lemma: [категории]} (может быть пустой список —
     лемма просмотрена, но ни к одной категории не отнесена; повторно классифицировать не нужно,
     т.к. это уже проверено, но в реестр такая лемма не пишется — проверяем заново в следующий раз,
-    если имя категорий расширится)."""
+    если имя категорий расширится).
+
+    Вызовы к LLM идут параллельно (до LEMMA_CLASSIFY_CONCURRENCY одновременно) — при
+    MAX_NEW_LEMMAS_PER_RUN лемм строго последовательно (как раньше) это легко уходило за
+    10+ минут суммарного ожидания (включая ретраи на каждой неудачной лемме). Запись в БД —
+    после того как все ответы собраны, строго последовательно: один AsyncSession не рассчитан
+    на конкурентные обращения из разных корутин одновременно."""
     cats_by_id, _ = await _registry(db)
     names = list(cats_by_id.values())
     categories_str = ", ".join(names)
@@ -179,14 +207,13 @@ async def classify_unknown_lemmas(
     # и непривычный для модели формат, который на практике (см. логи) стабильно давал пустой ответ
     # (finish_reason=length) даже при большом max_tokens.
     system = render_prompt(PROMPT_NAME, categories_str=categories_str)
+    sem = asyncio.Semaphore(LEMMA_CLASSIFY_CONCURRENCY)
+    results = await asyncio.gather(
+        *(_classify_one_lemma(system, lemma, context, known, provider, model, sem) for lemma, context in candidates)
+    )
     out: dict[str, list[str]] = {}
-    for lemma, context in candidates:
-        message = f"Лемма: {lemma}\nКонтекст: {context or '—'}"
-        try:
-            raw = await ask_llm_json(message, system=system, temperature=0.1, max_tokens=500, provider=provider, model=model)
-            picked = normalize_llm_categories(raw, known)
-        except Exception as exc:  # noqa: BLE001
-            logger.error("vozd_value_lemma_classify_failed", lemma=lemma, error=str(exc)[:300])
+    for lemma, picked in results:
+        if picked is None:
             continue
         out[lemma] = picked
         for name in picked:
