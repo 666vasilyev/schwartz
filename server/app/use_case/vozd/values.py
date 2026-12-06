@@ -173,11 +173,17 @@ async def classify_unknown_lemmas(
     categories_str = ", ".join(names)
     known = set(names)
     name_to_id = {name: cid for cid, name in cats_by_id.items()}
+    # статические инструкции + список категорий рендерим ОДИН раз на весь пакет и шлём как system —
+    # так же, как в profiling/groups_classification/roles; раньше весь текст (включая список 72
+    # категорий) целиком уходил в prompt одним пользовательским сообщением на КАЖДУЮ лемму — лишний
+    # и непривычный для модели формат, который на практике (см. логи) стабильно давал пустой ответ
+    # (finish_reason=length) даже при большом max_tokens.
+    system = render_prompt(PROMPT_NAME, categories_str=categories_str)
     out: dict[str, list[str]] = {}
     for lemma, context in candidates:
-        message = render_prompt(PROMPT_NAME, categories_str=categories_str, lemma=lemma, context=context or "—")
+        message = f"Лемма: {lemma}\nКонтекст: {context or '—'}"
         try:
-            raw = await ask_llm_json(message, temperature=0.1, max_tokens=500, provider=provider, model=model)
+            raw = await ask_llm_json(message, system=system, temperature=0.1, max_tokens=500, provider=provider, model=model)
             picked = normalize_llm_categories(raw, known)
         except Exception as exc:  # noqa: BLE001
             logger.error("vozd_value_lemma_classify_failed", lemma=lemma, error=str(exc)[:300])
