@@ -9,6 +9,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -302,5 +303,109 @@ class VozdUserProfile(Base):
     # провайдер, модель, хэш промта — для пометки «устарело» и воспроизводимости
     llm: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # сигнатура исходных данных на момент расчёта
+    signature: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    # ── распределение по группам (темперамент/психотип/потребности, коды 601–604/701–708/801–810) ──
+    # отдельный расчёт (см. use_case/vozd/groups_classification.py): не промт основного профиля,
+    # а простой прицельный LLM-вызов + пороговые правила, пишется в те же строки vozd_user_profiles
+    groups_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    groups_profile: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    groups_data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    groups_llm: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    groups_signature: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    groups_computed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+
+class VozdGroupVerifiedUser(Base):
+    """Пользователь, которого оператор подтвердил как участника именно этой социальной группы
+    (например, «точно из Пензы»). Отдельно от обнаруженных по постам/комментариям участников
+    (common.participants_query) — верификация делается вручную и влияет на подгруппы по
+    темпераменту/психотипу/потребностям (см. use_case/vozd/groups_classification.subgroups*)."""
+
+    __tablename__ = "vozd_group_verified_users"
+    __table_args__ = (
+        UniqueConstraint("group_id", "platform", "external_id", name="uq_vozd_group_verified_users"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    group_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("social_groups.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    platform: Mapped[str] = mapped_column(String(16), nullable=False)  # vk | telegram
+    external_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class VozdUserRole(Base):
+    """Роль пользователя внутри конкретной социальной группы (лидер мнений / генератор контента /
+    распространитель / активный участник / пассивный участник) — см. use_case/vozd/roles.py.
+    В отличие от профиля и групп по темпераменту, роль осмысленна только в разрезе группы."""
+
+    __tablename__ = "vozd_user_roles"
+    __table_args__ = (UniqueConstraint("user_id", "group_id", name="uq_vozd_user_roles"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("vozd_users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    group_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("social_groups.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    reasoning: Mapped[str | None] = mapped_column(Text, nullable=True)
+    data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    llm: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    signature: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class VozdValueCategory(Base):
+    """Категория тематических интересов/ценностей (безопасность, война, свобода, …) — общий
+    справочник на весь проект vozd, редактируется оператором (POST/DELETE .../values/categories)."""
+
+    __tablename__ = "vozd_value_categories"
+    __table_args__ = (UniqueConstraint("name", name="uq_vozd_value_categories_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class VozdValueLemma(Base):
+    """Лемма, отнесённая к категории ценностей/интересов — реестр, по которому считается профиль
+    пользователя по категориям (словарный метод). Пополняется оператором вручную или LLM
+    (см. use_case/vozd/values.py: classify_unknown_lemmas), source различает происхождение записи.
+    Одна лемма может быть в нескольких категориях (как в словарях ЦКМ wall)."""
+
+    __tablename__ = "vozd_value_lemmas"
+    __table_args__ = (UniqueConstraint("category_id", "lemma", name="uq_vozd_value_lemmas"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    category_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("vozd_value_categories.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    lemma: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="operator")  # operator | llm
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class VozdUserValue(Base):
+    """Профиль пользователя по категориям ценностей/интересов: доля упоминаний лемм каждой
+    категории в его текстах (словарный метод, см. use_case/vozd/values.py: compute_user_values)."""
+
+    __tablename__ = "vozd_user_values"
+    __table_args__ = (UniqueConstraint("user_id", "group_key", name="uq_vozd_user_values"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("vozd_users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    group_key: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    scores: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     signature: Mapped[str | None] = mapped_column(String(64), nullable=True)
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
