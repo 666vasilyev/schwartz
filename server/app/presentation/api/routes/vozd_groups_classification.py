@@ -2,9 +2,9 @@
 участников социальной группы + подгруппы (проект «воздействие»).
 
 Схема работы фронта:
-  1. GET /users/{platform}/{external_id}/groups              — последний сохранённый результат;
-  2. GET /users/{platform}/{external_id}/groups/recalculate  — рассчитать через LLM и сохранить;
-  3. GET /users/{platform}/{external_id}/groups/status        — ход фонового пересчёта;
+  1. GET /users/{uid}/groups              — последний сохранённый результат;
+  2. GET /users/{uid}/groups/recalculate  — рассчитать через LLM и сохранить;
+  3. GET /users/{uid}/groups/status        — ход фонового пересчёта;
   4. GET/POST/DELETE /groups/{group_id}/verified              — верифицированные участники группы;
   5. GET /groups/{group_id}/subgroups                          — сводка по подгруппам;
   6. GET /groups/{group_id}/subgroups/{kind}/{code}            — выборка подгруппы (для анализа воздействия).
@@ -20,34 +20,34 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.presentation.api.dependencies import get_current_user
 from app.presentation.api.routes.vozd import get_vozd_session
 from app.presentation.schemas.vozd import VozdGroupVerifyAdd
+from app.use_case.vozd import blacklist as bl
 from app.use_case.vozd import groups_classification as gc
 from app.use_case.vozd import profiling
 
 router = APIRouter(prefix="/api/v1/vozd", tags=["Vozd groups classification"], dependencies=[Depends(get_current_user)])
 
-_PLATFORM = "^(vk|telegram)$"
+_UID_PATTERN = r"^(vk|tg|telegram):\d+$"
 _GROUP_DOC = "Социальная группа: брать комментарии только из неё (с учётом её чёрных списков). Без параметра — все данные пользователя"
 
 
-@router.get("/users/{platform}/{external_id}/groups", summary="Последнее сохранённое распределение по группам")
+@router.get("/users/{uid}/groups", summary="Последнее сохранённое распределение по группам")
 async def groups_cached(
-    platform: str = Path(..., pattern=_PLATFORM),
-    external_id: int = Path(..., ge=1),
+    uid: str = Path(..., pattern=_UID_PATTERN, description="Универсальный ID пользователя: vk:123 или tg:456"),
     group_id: int | None = Query(None, ge=1, description=_GROUP_DOC),
     db: AsyncSession = Depends(get_vozd_session),
 ) -> dict[str, Any]:
     """Темперамент (601–604, primary + «mixed» если максимум < 0.4), психотип (701–708, может быть
     несколько кодов, один приоритетный или пусто) и потребности (801–810, может быть пусто).
     `computed_at` — дата расчёта, `stale` — после расчёта изменились данные пользователя или промт."""
+    platform, external_id = bl.parse_uid(uid)
     user = await profiling.get_user(db, platform, external_id)
     await profiling.check_scope(db, user, group_id)
     return await gc.read_cached(db, user, group_id)
 
 
-@router.get("/users/{platform}/{external_id}/groups/recalculate", summary="Рассчитать распределение через LLM и сохранить")
+@router.get("/users/{uid}/groups/recalculate", summary="Рассчитать распределение через LLM и сохранить")
 async def groups_recalculate(
-    platform: str = Path(..., pattern=_PLATFORM),
-    external_id: int = Path(..., ge=1),
+    uid: str = Path(..., pattern=_UID_PATTERN, description="Универсальный ID пользователя: vk:123 или tg:456"),
     group_id: int | None = Query(None, ge=1, description=_GROUP_DOC),
     wait: bool = Query(True, description="true — дождаться и вернуть результат; false — запустить в фоне (202), ход — GET …/groups/status"),
     max_chars: int = Query(profiling.DEFAULT_MAX_CHARS, ge=5000, le=200000),
@@ -58,6 +58,7 @@ async def groups_recalculate(
     """Тот же собранный датасет пользователя, что и в профилировании, но свой промт
     (`user_groups_classification_system`): LLM отдаёт сырые веса 0..1 по всем 22 кодам,
     пороги применяются в коде (см. use_case/vozd/groups_classification.py). Уже идёт — 409."""
+    platform, external_id = bl.parse_uid(uid)
     user = await profiling.get_user(db, platform, external_id)
     await profiling.check_scope(db, user, group_id)
     job = await gc.recalculate(user.id, wait=wait, group_id=group_id, max_chars=max_chars, provider=provider, model=model)
@@ -66,13 +67,13 @@ async def groups_recalculate(
     return await gc.read_cached(db, user, group_id)
 
 
-@router.get("/users/{platform}/{external_id}/groups/status", summary="Ход пересчёта распределения по группам")
+@router.get("/users/{uid}/groups/status", summary="Ход пересчёта распределения по группам")
 async def groups_status(
-    platform: str = Path(..., pattern=_PLATFORM),
-    external_id: int = Path(..., ge=1),
+    uid: str = Path(..., pattern=_UID_PATTERN, description="Универсальный ID пользователя: vk:123 или tg:456"),
     group_id: int | None = Query(None, ge=1, description=_GROUP_DOC),
     db: AsyncSession = Depends(get_vozd_session),
 ) -> dict[str, Any]:
+    platform, external_id = bl.parse_uid(uid)
     user = await profiling.get_user(db, platform, external_id)
     return gc.job_state(user.id, group_id)
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +24,7 @@ from app.presentation.schemas.vozd import (
     VozdGroupUpdate,
     VozdSourceAdd,
 )
+from app.use_case.vozd import blacklist as bl
 from app.use_case.vozd import dataset as dataset_uc
 from app.use_case.vozd import dump as dump_uc
 from app.use_case.vozd import groups as uc
@@ -147,15 +148,13 @@ async def cancel_run(run_id: int = Path(..., ge=1), db: AsyncSession = Depends(g
     return await uc.cancel_run(db, run_id)
 
 
-@router.get("/users/{platform}/{external_id}", summary="Профиль пользователя и что/где он писал")
+@router.get("/users/{uid}", summary="Профиль пользователя и что/где он писал")
 async def get_user(
-    platform: str = Path(..., pattern="^(vk|telegram)$"),
-    external_id: int = Path(..., ge=1),
+    uid: str = Path(..., pattern=r"^(vk|tg|telegram):\d+$", description="Универсальный ID пользователя: vk:123 или tg:456"),
     group_id: int | None = Query(None, ge=1, description="Ограничить одной социальной группой"),
     db: AsyncSession = Depends(get_vozd_session),
 ) -> dict[str, Any]:
-    if platform not in ("vk", "telegram"):
-        raise HTTPException(status_code=422, detail="platform: vk | telegram")
+    platform, external_id = bl.parse_uid(uid)
     return await uc.user_profile(db, platform, external_id, group_id)
 
 

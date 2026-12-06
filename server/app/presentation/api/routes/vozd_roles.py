@@ -2,9 +2,9 @@
 контента / распространитель / активный участник / пассивный участник.
 
 Схема работы фронта:
-  1. GET  /groups/{group_id}/users/{platform}/{external_id}/role              — последняя сохранённая роль;
-  2. GET  /groups/{group_id}/users/{platform}/{external_id}/role/recalculate  — рассчитать через LLM и сохранить;
-  3. GET  /groups/{group_id}/users/{platform}/{external_id}/role/status       — ход фонового пересчёта;
+  1. GET  /groups/{group_id}/users/{uid}/role              — последняя сохранённая роль;
+  2. GET  /groups/{group_id}/users/{uid}/role/recalculate  — рассчитать через LLM и сохранить;
+  3. GET  /groups/{group_id}/users/{uid}/role/status       — ход фонового пересчёта;
   4. GET  /groups/{group_id}/roles/recalculate                                — пересчитать роли всех участников группы;
   5. GET  /groups/{group_id}/roles/recalculate/status                        — ход массового пересчёта;
   6. GET  /groups/{group_id}/roles                                            — все сохранённые роли, по 5 подгруппам.
@@ -19,31 +19,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.presentation.api.dependencies import get_current_user
 from app.presentation.api.routes.vozd import get_vozd_session
+from app.use_case.vozd import blacklist as bl
 from app.use_case.vozd import profiling, roles
 
 router = APIRouter(prefix="/api/v1/vozd", tags=["Vozd roles"], dependencies=[Depends(get_current_user)])
 
-_PLATFORM = "^(vk|telegram)$"
+_UID_PATTERN = r"^(vk|tg|telegram):\d+$"
 
 
-@router.get("/groups/{group_id}/users/{platform}/{external_id}/role", summary="Последняя рассчитанная роль пользователя в группе")
+@router.get("/groups/{group_id}/users/{uid}/role", summary="Последняя рассчитанная роль пользователя в группе")
 async def role_cached(
     group_id: int = Path(..., ge=1),
-    platform: str = Path(..., pattern=_PLATFORM),
-    external_id: int = Path(..., ge=1),
+    uid: str = Path(..., pattern=_UID_PATTERN, description="Универсальный ID пользователя: vk:123 или tg:456"),
     db: AsyncSession = Depends(get_vozd_session),
 ) -> dict[str, Any]:
     """Роль осмысленна только в разрезе конкретной группы, поэтому `group_id` обязателен (в отличие от
     профилирования, где он — опциональный фильтр). Нет роли — `status: not_computed`."""
+    platform, external_id = bl.parse_uid(uid)
     user = await profiling.get_user(db, platform, external_id)
     return await roles.read_cached(db, user, group_id)
 
 
-@router.get("/groups/{group_id}/users/{platform}/{external_id}/role/recalculate", summary="Рассчитать роль через LLM и сохранить")
+@router.get("/groups/{group_id}/users/{uid}/role/recalculate", summary="Рассчитать роль через LLM и сохранить")
 async def role_recalculate(
     group_id: int = Path(..., ge=1),
-    platform: str = Path(..., pattern=_PLATFORM),
-    external_id: int = Path(..., ge=1),
+    uid: str = Path(..., pattern=_UID_PATTERN, description="Универсальный ID пользователя: vk:123 или tg:456"),
     wait: bool = Query(True, description="true — дождаться и вернуть роль; false — запустить в фоне (202), ход — GET …/role/status"),
     provider: str | None = Query(None, description="LLM-провайдер (по умолчанию активный)"),
     model: str | None = Query(None),
@@ -52,6 +52,7 @@ async def role_recalculate(
     """Считает сводку активности пользователя в источниках этой группы (свои посты/репосты и их вовлечённость,
     комментарии, полученные на них ответы), отправляет её с примерами текстов в LLM (промт `user_role_system`),
     сохраняет одну из 5 ролей с уверенностью и обоснованием. Уже идёт — 409, сбой LLM — 502."""
+    platform, external_id = bl.parse_uid(uid)
     user = await profiling.get_user(db, platform, external_id)
     job = await roles.recalculate(user.id, group_id, wait=wait, provider=provider, model=model)
     if not wait:
@@ -59,13 +60,13 @@ async def role_recalculate(
     return await roles.read_cached(db, user, group_id)
 
 
-@router.get("/groups/{group_id}/users/{platform}/{external_id}/role/status", summary="Ход пересчёта роли")
+@router.get("/groups/{group_id}/users/{uid}/role/status", summary="Ход пересчёта роли")
 async def role_status(
     group_id: int = Path(..., ge=1),
-    platform: str = Path(..., pattern=_PLATFORM),
-    external_id: int = Path(..., ge=1),
+    uid: str = Path(..., pattern=_UID_PATTERN, description="Универсальный ID пользователя: vk:123 или tg:456"),
     db: AsyncSession = Depends(get_vozd_session),
 ) -> dict[str, Any]:
+    platform, external_id = bl.parse_uid(uid)
     user = await profiling.get_user(db, platform, external_id)
     return roles.job_state(user.id, group_id)
 
