@@ -50,7 +50,7 @@ async def groups_recalculate(
     uid: str = Path(..., pattern=_UID_PATTERN, description="Универсальный ID пользователя: vk:123 или tg:456"),
     group_id: int | None = Query(None, ge=1, description=_GROUP_DOC),
     wait: bool = Query(True, description="true — дождаться и вернуть результат; false — запустить в фоне (202), ход — GET …/groups/status"),
-    max_chars: int = Query(profiling.DEFAULT_MAX_CHARS, ge=5000, le=200000),
+    max_chars: int = Query(gc.DEFAULT_MAX_CHARS, ge=5000, le=200000, description="Бюджет символов текстов в запросе к LLM (меньше, чем у полного профилирования — здесь нужны грубые числовые оценки, не глубокий анализ)"),
     provider: str | None = Query(None, description="LLM-провайдер (по умолчанию активный)"),
     model: str | None = Query(None),
     db: AsyncSession = Depends(get_vozd_session),

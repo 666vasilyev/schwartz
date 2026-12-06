@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
 import time
 from collections import Counter
 from datetime import datetime, timezone
@@ -42,6 +43,9 @@ MIN_COUNT_FOR_NEW_LEMMA = 2  # сколько раз незнакомая лем
 MAX_NEW_LEMMAS_PER_RUN = 16  # ограничение на число обращений к LLM за один пересчёт одного пользователя
 LEMMA_CLASSIFY_CONCURRENCY = 4  # сколько лемм классифицировать параллельно (иначе 16 * ~15-45с подряд = минуты)
 MAX_CANDIDATE_CONTEXT = 200
+_CYRILLIC_RE = re.compile(r"[а-яё]", re.IGNORECASE)  # леммы совсем без кириллицы (англ. сленг,
+# названия жанров/брендов и т.п.) почти никогда не попадают ни в одну из текущих (русскоязычных)
+# категорий — не тратим на них вызов LLM вообще, экономит и время, и деньги/нагрузку на модель
 
 _JOBS: dict[tuple[int, int], dict[str, Any]] = {}
 _TASKS: set[asyncio.Task] = set()
@@ -269,7 +273,7 @@ async def _work(user_id: int, group_id: int | None, provider: str | None, model:
                 for cid in cids:
                     hits[cid] += cnt
                     matched_lemmas[cid][lemma] = cnt
-            elif cnt >= MIN_COUNT_FOR_NEW_LEMMA:
+            elif cnt >= MIN_COUNT_FOR_NEW_LEMMA and _CYRILLIC_RE.search(lemma):
                 unknown.append((lemma, cnt))
 
         # новые леммы — самые частые сначала, не больше MAX_NEW_LEMMAS_PER_RUN штук за прогон

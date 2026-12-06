@@ -45,11 +45,12 @@ MAX_TOKENS = 6000
 LOW_DATA_TEXTS = 5  # меньше стольких текстов — уверенность не выше LOW_DATA_CAP
 LOW_DATA_CAP = 0.3
 
-TEXT_LIMIT = 600
-POST_CTX_LIMIT = 300
+TEXT_LIMIT = 60
+POST_CTX_LIMIT = 30
 PARENT_LIMIT = 200
-MAX_COMMENT_ROWS = 3000
-MAX_FRIEND_POSTS = 400
+MAX_COMMENT_ROWS = 30
+MAX_WALL_POSTS = 10  # жёсткий потолок на число постов со стены (раньше запрос был не ограничен)
+MAX_FRIEND_POSTS = 40
 
 # ── классификаторы ТЗ ───────────────────────────────────────────────────────
 
@@ -247,6 +248,7 @@ async def load_dataset(db, user: VozdUser, group_id: int | None) -> Dataset:
                 select(VozdUserPost)
                 .where(VozdUserPost.user_id == user.id)
                 .order_by(VozdUserPost.published_at.desc().nulls_last())
+                .limit(MAX_WALL_POSTS)
             )
         ).scalars()
     )
