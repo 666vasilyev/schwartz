@@ -177,7 +177,7 @@ async def classify_unknown_lemmas(
     for lemma, context in candidates:
         message = render_prompt(PROMPT_NAME, categories_str=categories_str, lemma=lemma, context=context or "—")
         try:
-            raw = await ask_llm_json(message, temperature=0.1, max_tokens=200, provider=provider, model=model)
+            raw = await ask_llm_json(message, temperature=0.1, max_tokens=500, provider=provider, model=model)
             picked = normalize_llm_categories(raw, known)
         except Exception as exc:  # noqa: BLE001
             logger.error("vozd_value_lemma_classify_failed", lemma=lemma, error=str(exc)[:300])
