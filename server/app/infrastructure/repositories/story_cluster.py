@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.db.orm.models import (
     Post,
+    PostEmbedding,
     PostClusterAssignment,
     Source,
     StoryCluster,
@@ -460,13 +461,23 @@ async def list_first_sources(
 async def list_cluster_post_texts(
     db: AsyncSession, cluster_id: int, *, limit: int = 5
 ) -> list[str]:
-    """Несколько свежих текстов из кластера — для LLM-разметки сюжета."""
+    """
+    Самые ТИПИЧНЫЕ тексты кластера — для LLM-разметки сюжета.
+
+    Раньше брались просто самые свежие посты: в крупном кластере (до cluster_max_size)
+    они бывают о разном, и LLM выдавала общий заголовок вроде «Обзор актуальных новостей».
+    Теперь порядок — по близости эмбеддинга поста к центроиду кластера (ближайший первым),
+    при равенстве/отсутствии эмбеддинга — свежие выше.
+    """
+    distance = PostEmbedding.embedding.cosine_distance(StoryCluster.centroid)
     res = await db.execute(
         select(Post.text)
         .join(PostClusterAssignment, PostClusterAssignment.post_id == Post.id)
+        .join(StoryCluster, StoryCluster.id == PostClusterAssignment.cluster_id)
+        .outerjoin(PostEmbedding, PostEmbedding.post_id == Post.id)
         .where(PostClusterAssignment.cluster_id == cluster_id)
         .where(Post.text.isnot(None))
-        .order_by(Post.published_at.desc().nulls_last(), Post.id.desc())
+        .order_by(distance.asc().nulls_last(), Post.published_at.desc().nulls_last(), Post.id.desc())
         .limit(limit)
     )
     return [t for t in res.scalars().all() if t]

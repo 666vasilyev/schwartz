@@ -28,6 +28,31 @@ def build_summary_prompt(texts: list[str]) -> str:
     return "\n\n".join(blocks)
 
 
+# Заголовки-«отписки», которые модель выдаёт, когда не видит единого сюжета
+_GENERIC_TITLE_MARKERS = (
+    "обзор актуальных новостей", "актуальные новости", "обзор новостей", "обзор событий",
+    "новости дня", "главные новости", "сводка новостей", "подборка новостей",
+    "разные новости", "различные события", "разные события", "разнородные",
+)
+
+
+def is_generic_title(title: str | None) -> bool:
+    """True, если заголовок — общая «отписка», а не название конкретного события."""
+    t = (title or "").strip().lower().rstrip(".")
+    if not t:
+        return True
+    return any(m in t for m in _GENERIC_TITLE_MARKERS)
+
+
+def fallback_title_from_text(text: str, max_len: int = 100) -> str | None:
+    """Запасной заголовок: первая строка/предложение самого типичного поста."""
+    first = (text or "").strip().splitlines()[0] if (text or "").strip() else ""
+    first = first.split(". ")[0].strip()
+    if not first:
+        return None
+    return first if len(first) <= max_len else first[: max_len - 1].rstrip() + "…"
+
+
 def parse_summary_result(result: object) -> tuple[str | None, str | None, list[str]]:
     """(title, summary, topics) из сырого JSON-ответа LLM — та же нормализация,
     что раньше была инлайном в cluster_labeler.label_cluster.

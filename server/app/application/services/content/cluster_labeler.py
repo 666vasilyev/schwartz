@@ -14,7 +14,11 @@ from collections.abc import Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.services.content.llm_summarizer import summarize_post_texts
+from app.application.services.content.llm_summarizer import (
+    fallback_title_from_text,
+    is_generic_title,
+    summarize_post_texts,
+)
 from app.infrastructure.db.orm.models import StoryCluster
 from app.infrastructure.db.orm.session import AsyncSessionLocal
 from app.infrastructure.repositories import (
@@ -55,6 +59,12 @@ async def label_cluster(db: AsyncSession, cluster_id: int) -> bool:
             error=str(exc),
         )
         return False
+
+    # Модель всё равно может выдать «Обзор актуальных новостей» — тогда берём
+    # заголовок самого типичного поста, а не показываем отписку в трендах.
+    if is_generic_title(title):
+        logger.warning("cluster_generic_title_replaced", cluster_id=cluster_id, title=title)
+        title = fallback_title_from_text(texts[0]) or title
 
     await update_cluster_labels(
         db,
