@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.application.services.cache.trend_cache import trend_cache
 from app.application.services.content.clustering_runner import runner as clustering_runner
 from app.application.services.content import embedder
 from app.application.services.scheduler.runner import scheduler
@@ -22,6 +23,7 @@ from app.presentation.api.routes.clusters import router as clusters_router
 from app.presentation.api.routes.source_categories import router as source_categories_router
 from app.presentation.api.routes.collection import router as collection_router
 from app.presentation.api.routes.complaints import router as complaints_router
+from app.presentation.api.routes.trend_cache import router as trend_cache_router
 from app.presentation.api.routes.posts import router as posts_router
 from app.presentation.api.routes.schedule import router as schedule_router
 from app.presentation.api.routes.vk import router as vk_router
@@ -79,12 +81,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     collection_worker.start()
     scheduler.start()
     clustering_runner.start()
+    trend_cache.start()
     vozd_runner.start()
     vozd_scheduler.start()
     yield
     logger.info(Events.WORKER_SHUTDOWN, message="Application shutdown")
     await vozd_scheduler.stop()
     await vozd_runner.stop()
+    await trend_cache.stop()
     await clustering_runner.stop()
     await scheduler.stop()
     await collection_worker.stop()
@@ -142,6 +146,7 @@ app.include_router(clusters_router)
 app.include_router(source_categories_router)
 app.include_router(llm_settings_router)
 app.include_router(complaints_router)
+app.include_router(trend_cache_router)
 app.include_router(analytics_router)
 app.include_router(vozd_analytics_router)
 app.include_router(vozd_profiling_router)
@@ -163,5 +168,6 @@ async def health() -> dict:
         },
         "scheduler": scheduler.state(),
         "clustering": clustering_runner.state(),
+        "trend_cache": {k: v for k, v in trend_cache.state().items() if k != "items"},
         "vozd_scheduler": vozd_scheduler.state(),
     }

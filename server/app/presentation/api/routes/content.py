@@ -72,6 +72,7 @@ from app.presentation.schemas.lemma_buffer import (
 )
 from app.use_case.analyze import get_stored as analyze_get_stored
 from app.use_case.analyze import lemma as analyze_lemma
+from app.application.services.cache.trend_cache import trend_cache
 from app.use_case.analyze import lemma_categories as analyze_lemma_categories
 from app.use_case.analyze import lemma_categories_by_day as analyze_lemma_categories_by_day
 from app.use_case.analyze import lemma_categories_combined as analyze_lemma_categories_combined
@@ -646,10 +647,12 @@ def lemma_blacklist_action(
     """
     if body.action == "add":
         added, already_present = lemma_scorer.add_to_blacklist(body.lemmas)
+        trend_cache.invalidate()  # new_lemmas в кешированных трендах зависят от чёрного списка
         return LemmaBlacklistActionResponse(
             lang=lang, action=body.action, added=added, already_present=already_present,
         )
     removed = lemma_scorer.remove_from_blacklist(body.lemmas)
+    trend_cache.invalidate()  # new_lemmas в кешированных трендах зависят от чёрного списка
     return LemmaBlacklistActionResponse(lang=lang, action=body.action, removed=removed)
 
 

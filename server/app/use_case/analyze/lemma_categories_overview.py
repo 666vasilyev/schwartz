@@ -18,6 +18,7 @@ from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.services.cache.trend_cache import trend_cache
 from app.application.services.content.lemma_scorer import LemmaLang
 from app.infrastructure.repositories import list_trending_combined
 from app.presentation.schemas.analysis import CategoriesOverviewResponse, CategoryOverviewItem
@@ -26,7 +27,7 @@ from app.use_case.analyze import lemma_categories_combined as lemma_categories_c
 from app.use_case.clusters._trending_common import build_trending_items
 
 
-async def execute(
+async def _compute(
     db: AsyncSession,
     categories: list[tuple[str, LemmaLang]],
     *,
@@ -100,4 +101,35 @@ async def execute(
     return CategoriesOverviewResponse(
         date_from=date_from, date_to=date_to, trending=trending, ckm=ckm,
         by_category=by_category,
+    )
+
+
+_CACHE_NAME = "analyze.lemma_categories_overview"
+trend_cache.register(_CACHE_NAME, _compute)
+
+
+async def execute(
+    db: AsyncSession,
+    categories: list[tuple[str, LemmaLang]],
+    *,
+    date_from: datetime,
+    date_to: datetime,
+    trending_limit: int = 20,
+    min_posts: int = 3,
+    top_n_lemmas: int = 15,
+    posts_limit: int | None = None,
+    lemma_lang: LemmaLang = LemmaLang.ru,
+    lemma_top_n: int = 10,
+    per_category: bool = False,
+) -> CategoriesOverviewResponse:
+    """Тот же расчёт, но через кеш трендов (TTL — settings.trend_cache_ttl_seconds, по умолчанию 3 ч)."""
+    return await trend_cache.get_or_compute(
+        _CACHE_NAME,
+        dict(
+            categories=categories, date_from=date_from, date_to=date_to,
+            trending_limit=trending_limit, min_posts=min_posts, top_n_lemmas=top_n_lemmas,
+            posts_limit=posts_limit, lemma_lang=lemma_lang, lemma_top_n=lemma_top_n,
+            per_category=per_category,
+        ),
+        db,
     )

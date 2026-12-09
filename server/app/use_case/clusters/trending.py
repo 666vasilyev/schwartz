@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.services.cache.trend_cache import trend_cache
 from app.application.services.content.lemma_scorer import LemmaLang
 from app.infrastructure.repositories import list_trending_combined
 from app.presentation.schemas.cluster import TrendingClustersResponse
@@ -26,7 +27,7 @@ from app.use_case.clusters._trending_common import build_trending_items
 from app.utils.date_range import utc_window
 
 
-async def execute(
+async def _compute(
     db: AsyncSession,
     *,
     source_ids: list[int] | None = None,
@@ -92,4 +93,33 @@ async def execute(
         source_ids=source_ids,
         category_names=category_names,
         as_of=as_of,
+    )
+
+
+_CACHE_NAME = "clusters.trending"
+trend_cache.register(_CACHE_NAME, _compute)
+
+
+async def execute(
+    db: AsyncSession,
+    *,
+    source_ids: list[int] | None = None,
+    category_names: list[str] | None = None,
+    window_hours: int = 24,
+    min_posts: int = 3,
+    limit: int = 20,
+    as_of: date | None = None,
+    window_days: int = 1,
+    lemma_lang: LemmaLang = LemmaLang.ru,
+    lemma_top_n: int = 10,
+) -> TrendingClustersResponse:
+    """Тот же расчёт, но через кеш трендов (TTL — settings.trend_cache_ttl_seconds, по умолчанию 3 ч)."""
+    return await trend_cache.get_or_compute(
+        _CACHE_NAME,
+        dict(
+            source_ids=source_ids, category_names=category_names, window_hours=window_hours,
+            min_posts=min_posts, limit=limit, as_of=as_of, window_days=window_days,
+            lemma_lang=lemma_lang, lemma_top_n=lemma_top_n,
+        ),
+        db,
     )

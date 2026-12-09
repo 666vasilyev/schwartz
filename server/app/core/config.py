@@ -106,6 +106,14 @@ class Settings(BaseSettings):
     # Включена ли фоновая задача кластеризации (в тестах можно выключить).
     clustering_enabled: bool = True
 
+    # ── Кеш трендовых ответов (см. application/services/cache/trend_cache.py) ──
+    # Кеш GET /clusters/trending, POST /analyze/lemma/categories/overview и
+    # GET /analyze/lemma/trend-candidates: ответ считается раз в TTL и отдаётся из памяти.
+    trend_cache_enabled: bool = True
+    trend_cache_ttl_seconds: int = 10800  # 3 часа
+    trend_cache_max_entries: int = 300  # потолок записей (вытесняются самые давние по обращению)
+    trend_cache_idle_drop_seconds: int = 86400  # запись без обращений сутки — удаляется, а не обновляется
+
     # ── Проект «воздействие» (vozd) ────────────────────────────────────────
     # Дампы JSON, которые пишутся по завершении прогона сбора
     vozd_dump_dir: str = "./vozd_dumps"

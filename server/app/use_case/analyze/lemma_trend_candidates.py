@@ -34,6 +34,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.services.cache.trend_cache import trend_cache
 from app.application.services.content.lemma_frequency import top_frequent_lemmas
 from app.application.services.content.lemma_scorer import LemmaLang, existing_lemmas
 from app.application.services.content.lemmatizer import lemmatize
@@ -46,7 +47,7 @@ from app.presentation.schemas.analysis import (
 from app.utils.date_range import utc_window
 
 
-async def execute(
+async def _compute(
     db: AsyncSession,
     *,
     lang: LemmaLang,
@@ -141,4 +142,33 @@ async def execute(
         top_n_per_week=top_n_per_week,
         week_ranges=week_ranges,
         candidates=candidates,
+    )
+
+
+_CACHE_NAME = "analyze.lemma_trend_candidates"
+trend_cache.register(_CACHE_NAME, _compute)
+
+
+async def execute(
+    db: AsyncSession,
+    *,
+    lang: LemmaLang,
+    source_ids: list[int] | None = None,
+    category_names: list[str] | None = None,
+    weeks: int = 4,
+    min_weeks_match: int = 3,
+    top_n_per_week: int = 30,
+    min_posts: int = 3,
+    trending_limit: int = 20,
+    end_date: date | None = None,
+) -> LemmaTrendCandidatesResponse:
+    """Тот же расчёт, но через кеш трендов (TTL — settings.trend_cache_ttl_seconds, по умолчанию 3 ч)."""
+    return await trend_cache.get_or_compute(
+        _CACHE_NAME,
+        dict(
+            lang=lang, source_ids=source_ids, category_names=category_names, weeks=weeks,
+            min_weeks_match=min_weeks_match, top_n_per_week=top_n_per_week,
+            min_posts=min_posts, trending_limit=trending_limit, end_date=end_date,
+        ),
+        db,
     )
