@@ -4,7 +4,7 @@ from __future__ import annotations
 import random
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.db.orm.models import (
@@ -345,11 +345,29 @@ async def get_queue_stats(db: AsyncSession) -> dict:
 async def find_stuck_jobs(
     db: AsyncSession, *, stale_minutes: int = 30
 ) -> list[CollectionJob]:
-    """Jobs stuck in 'running' state beyond their timeout + buffer."""
-    threshold = _utcnow() - timedelta(minutes=stale_minutes)
+    """
+    Зависшие задачи: running дольше stale_minutes ИЛИ queued/created дольше
+    max(2*stale_minutes, 60) мин.
+
+    Раньше искались только running. Задача, застрявшая в queued/created, при этом
+    считается «активной» (count_active_jobs_for_source/platform) и навсегда занимает
+    слот: 5 таких задач на платформу telegram (max_concurrent_jobs по умолчанию = 5)
+    полностью останавливали планирование telegram-источников без единого лога.
+    """
+    now = _utcnow()
+    running_threshold = now - timedelta(minutes=stale_minutes)
+    queued_threshold = now - timedelta(minutes=max(2 * stale_minutes, 60))
     stmt = select(CollectionJob).where(
-        CollectionJob.status == JobStatus.RUNNING.value,
-        CollectionJob.started_at < threshold,
+        or_(
+            and_(
+                CollectionJob.status == JobStatus.RUNNING.value,
+                CollectionJob.started_at < running_threshold,
+            ),
+            and_(
+                CollectionJob.status.in_((JobStatus.QUEUED.value, JobStatus.CREATED.value)),
+                func.coalesce(CollectionJob.next_retry_at, CollectionJob.created_at) < queued_threshold,
+            ),
+        )
     )
     result = await db.execute(stmt)
     return list(result.scalars().all())
@@ -371,7 +389,17 @@ async def recover_stuck_jobs(
     for job in stuck:
         try:
             async with db.begin_nested():
-                await finish_job_timeout(db, job.id)
+                if job.status == JobStatus.RUNNING.value:
+                    await finish_job_timeout(db, job.id)
+                else:
+                    # queued/created, не взятая воркером: не возвращаем в очередь
+                    # (она бы осталась «активной»), а закрываем — scheduler создаст
+                    # новую задачу, т.к. источник по-прежнему due (next_fetch_at).
+                    job.status = JobStatus.FAILED.value
+                    job.finished_at = _utcnow()
+                    job.error_code = "STALE_QUEUE"
+                    job.error_message = "Задача не была взята в работу и закрыта как зависшая"
+                    await db.flush()
             recovered_ids.append(job.id)
         except Exception as exc:
             logger.error(

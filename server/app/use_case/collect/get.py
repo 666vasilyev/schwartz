@@ -204,8 +204,18 @@ async def _collect_telegram(
         )
 
     import re as _re
-    m = _re.search(r"(?:t\.me|telegram\.me)/([A-Za-z0-9_]{5,})", row.url, _re.IGNORECASE)
-    username = m.group(1) if m else row.url.lstrip("@").strip()
+    # поддерживаем t.me/name, t.me/s/name (веб-превью), с http(s):// и без
+    m = _re.search(r"(?:t\.me|telegram\.me)/(?:s/)?([A-Za-z0-9_]{4,})", row.url, _re.IGNORECASE)
+    if m:
+        username = m.group(1)
+    elif "t.me" in row.url.lower() or "telegram.me" in row.url.lower() or "://" in row.url:
+        # раньше в get_entity уходил весь URL («No user has "https" as username»)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Не удалось определить username Telegram-канала из URL: {row.url}",
+        )
+    else:
+        username = row.url.lstrip("@").strip()
 
     try:
         raw_posts, _ = await fetch_channel_posts(session, username, limit=limit)

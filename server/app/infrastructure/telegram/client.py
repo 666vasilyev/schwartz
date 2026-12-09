@@ -80,34 +80,38 @@ async def _get_peer(client: Any, username: str) -> Any:
     return entity
 
 
-def _build_proxy(proxy_url: str) -> tuple | None:
+def _build_proxy(proxy_url: str) -> dict | None:
     """
-    Convert proxy URL (e.g. socks5://user:pass@host:1080) to Telethon proxy tuple.
-    Telethon format: (socks.SOCKS5, host, port[, True, username, password])
+    PROXY-URL (socks5://user:pass@host:1080, socks5h://…, socks4://…, http://…) → dict для Telethon.
+
+    Нужен пакет python-socks: без него Telethon МОЛЧА игнорирует proxy и ходит в Telegram
+    напрямую (в закрытом контуре это даёт TimeoutError на connect). Поэтому, если прокси
+    задан, а python-socks не установлен — падаем с понятной ошибкой, а не подключаемся мимо прокси.
+    rdns=True — DNS-резолв на стороне прокси (поведение socks5h).
     """
     if not proxy_url:
         return None
     try:
-        import socks  # PySocks
-    except ImportError:
-        return None
+        import python_socks  # noqa: F401
+    except ImportError as exc:
+        raise TelegramClientError(
+            "Задан PROXY, но не установлен python-socks (pip install 'python-socks[asyncio]'): "
+            "без него Telethon игнорирует прокси и подключается к Telegram напрямую"
+        ) from exc
 
     p = urlparse(proxy_url)
     scheme = (p.scheme or "").lower()
-    host = p.hostname or "127.0.0.1"
-    port = p.port or 1080
-    username = p.username or None
-    password = p.password or None
-
-    proxy_type = socks.SOCKS5
-    if scheme in ("socks4", "socks4a"):
-        proxy_type = socks.SOCKS4
-    elif scheme in ("http", "https"):
-        proxy_type = socks.HTTP
-
-    if username:
-        return (proxy_type, host, port, True, username, password)
-    return (proxy_type, host, port)
+    proxy_type = {"socks4": "socks4", "socks4a": "socks4", "http": "http", "https": "http"}.get(scheme, "socks5")
+    proxy: dict = {
+        "proxy_type": proxy_type,
+        "addr": p.hostname or "127.0.0.1",
+        "port": p.port or 1080,
+        "rdns": True,
+    }
+    if p.username:
+        proxy["username"] = p.username
+        proxy["password"] = p.password or ""
+    return proxy
 
 
 @asynccontextmanager

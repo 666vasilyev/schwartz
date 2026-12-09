@@ -87,6 +87,19 @@ async def main(fix: bool) -> None:
             "AND coalesce(j.started_at, j.created_at) < now() - interval '30 minutes'"
         ))).scalar_one()
         print(f"  зависших: {stuck}")
+        for r in (await db.execute(text(
+            "SELECT j.id, j.source_id, j.status, j.retry_count, j.created_at, j.started_at, j.next_retry_at, "
+            "left(coalesce(j.error_message,''), 80) err FROM collection_jobs j JOIN sources s ON s.id=j.source_id "
+            "WHERE s.source_type='telegram' AND j.status IN ('running','queued','created') ORDER BY j.created_at LIMIT 10"
+        ))).all():
+            print(f"   job={r.id} src={r.source_id} {r.status} retry={r.retry_count} created={r.created_at} "
+                  f"started={r.started_at} next_retry={r.next_retry_at} err={r.err!r}")
+        print("  Правила расписания для telegram:")
+        for r in (await db.execute(text(
+            "SELECT id, rule_type, platform, is_enabled, max_jobs_per_hour, max_concurrent_jobs FROM schedule_rules "
+            "WHERE rule_type='platform' AND platform='telegram' ORDER BY id"
+        ))).all():
+            print(f"   rule={r.id} {r.platform} enabled={r.is_enabled} jobs/h={r.max_jobs_per_hour} concurrent={r.max_concurrent_jobs}")
 
         if fix:
             print("\n=== FIX")
