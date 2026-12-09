@@ -28,9 +28,17 @@ def build_summary_prompt(texts: list[str]) -> str:
     return "\n\n".join(blocks)
 
 
-def parse_summary_result(result: dict) -> tuple[str | None, str | None, list[str]]:
+def parse_summary_result(result: object) -> tuple[str | None, str | None, list[str]]:
     """(title, summary, topics) из сырого JSON-ответа LLM — та же нормализация,
-    что раньше была инлайном в cluster_labeler.label_cluster."""
+    что раньше была инлайном в cluster_labeler.label_cluster.
+
+    Модель на разнородных постах иногда отдаёт массив объектов (по одному на пост)
+    вместо одного объекта — в этом случае берём первый объект массива.
+    """
+    if isinstance(result, list):
+        result = next((x for x in result if isinstance(x, dict)), None)
+    if not isinstance(result, dict):
+        raise ValueError("LLM вернула JSON, из которого нельзя получить объект title/summary/topics")
     title = str(result.get("title", "") or "").strip()[:512] or None
     summary = str(result.get("summary", "") or "").strip() or None
     raw_topics = result.get("topics") or []

@@ -47,7 +47,7 @@ async def label_cluster(db: AsyncSession, cluster_id: int) -> bool:
         return False
 
     try:
-        title, summary, topics = await summarize_post_texts(texts, max_tokens=400)
+        title, summary, topics = await summarize_post_texts(texts, max_tokens=800)
     except Exception as exc:
         logger.warning(
             "cluster_labeling_failed",
