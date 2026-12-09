@@ -2,7 +2,10 @@
 
 Особенности gemma4:31b (и других thinking-моделей в Ollama):
 - По умолчанию модель уходит в «thinking mode» и оставляет message.content пустым.
-- Решение: передавать "think": false прямо в JSON-теле запроса.
+- Решение: передавать "think": false И "reasoning_effort": "none" прямо в JSON-теле запроса.
+  На OpenAI-совместимом /v1 параметр think игнорируется (проверено scripts/ollama_probe.py:
+  модель всё равно рассуждает, тратит max_tokens и отдаёт пустой content с finish_reason=length),
+  а reasoning_effort=none реально отключает рассуждения. Рассуждения приходят в поле message.reasoning.
 - Используем сырой httpx вместо openai SDK, чтобы гарантированно передать think=false.
   (openai SDK обрабатывает extra_body непредсказуемо в зависимости от версии.)
 - response_format=json_object не используем — возвращает {} на thinking-моделях.
@@ -16,7 +19,7 @@ import json
 from typing import Any
 
 import httpx
-from tenacity import retry, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from app.infrastructure.clients.llm_providers.base import LLMProvider
 from app.infrastructure.clients.llm_providers.json_utils import extract_json
@@ -57,7 +60,8 @@ class OllamaProvider(LLMProvider):
             "temperature": temperature,
             "max_tokens": max_tokens,
             "stream": False,
-            "think": False,  # отключить thinking mode — иначе content пустой
+            "think": False,  # на /v1 игнорируется, оставлено для нативного API
+            "reasoning_effort": "none",  # реально отключает рассуждения на /v1
         }
         resp = await self._http.post(self._chat_url, json=payload)
         resp.raise_for_status()
@@ -65,7 +69,8 @@ class OllamaProvider(LLMProvider):
         msg = data["choices"][0]["message"]
         content = msg.get("content") or ""
         finish_reason = data["choices"][0].get("finish_reason", "?")
-        thinking = msg.get("thinking") or ""
+        # на /v1 рассуждения приходят в поле reasoning (thinking — в нативном API)
+        thinking = msg.get("reasoning") or msg.get("thinking") or ""
         logger.info(
             "ollama_ask_done",
             model=model,
@@ -76,7 +81,14 @@ class OllamaProvider(LLMProvider):
         )
         return content.strip()
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
+    # Повтор только при неразбираемом JSON: сетевые ошибки уже повторяются в ask(),
+    # иначе получалось до 9 вызовов подряд и запрос висел минутами.
+    @retry(
+        retry=retry_if_exception_type(ValueError),
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=2, max=10),
+        reraise=True,
+    )
     async def ask_json(
         self,
         prompt: str,
