@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import time
+import asyncio
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator, Any
 from urllib.parse import urlparse
@@ -114,14 +115,46 @@ def _build_proxy(proxy_url: str) -> dict | None:
     return proxy
 
 
+# ── Общее подключение ─────────────────────────────────────────────────────────
+# Раньше каждая задача сбора открывала собственное MTProto-соединение через прокси:
+# рукопожатие через VPN занимало 60+ с (а то и таймаут), до 5 задач параллельно
+# использовали одну и ту же сессию (риск AUTH_KEY_DUPLICATED), и очередь из ~100
+# источников не успевала разгребаться. Теперь одно живое подключение на сессию,
+# обращения к нему сериализуются блокировкой — запросы к Telegram быстрые (секунды).
+_CONNECT_TIMEOUT_SECONDS = 30
+_shared_client: Any = None
+_shared_key: tuple[Any, ...] | None = None
+_shared_lock: asyncio.Lock | None = None
+
+
+def _get_lock() -> asyncio.Lock:
+    global _shared_lock
+    if _shared_lock is None:
+        _shared_lock = asyncio.Lock()
+    return _shared_lock
+
+
+async def _drop_shared() -> None:
+    """Закрывает и забывает общее подключение (следующий вызов создаст новое)."""
+    global _shared_client, _shared_key
+    client, _shared_client, _shared_key = _shared_client, None, None
+    if client is not None:
+        try:
+            await asyncio.wait_for(client.disconnect(), timeout=10)
+        except BaseException:  # noqa: BLE001 — отмена/ошибка закрытия не должна ничего ломать
+            pass
+
+
 @asynccontextmanager
 async def telegram_client(session: TelegramSession) -> AsyncGenerator[Any, None]:
     """
     Yields a connected Telethon TelegramClient routed through proxy.
+    Подключение общее и переиспользуется между задачами; доступ сериализован.
     Usage:
         async with telegram_client(session) as client:
             entity = await client.get_entity(...)
     """
+    global _shared_client, _shared_key
     try:
         from telethon import TelegramClient
         from telethon.sessions import StringSession
@@ -132,18 +165,45 @@ async def telegram_client(session: TelegramSession) -> AsyncGenerator[Any, None]
 
     settings = get_settings()
     proxy = _build_proxy(settings.proxy)
+    key = (session.api_id, session.api_hash, session.session_string, settings.proxy)
 
-    client = TelegramClient(
-        StringSession(session.session_string),
-        session.api_id,
-        session.api_hash,
-        proxy=proxy,
-    )
-    await client.connect()
-    try:
-        yield client
-    finally:
-        await client.disconnect()
+    async with _get_lock():
+        if _shared_client is not None and _shared_key != key:
+            await _drop_shared()  # сессию/прокси сменили
+
+        if _shared_client is not None and not _shared_client.is_connected():
+            await _drop_shared()
+
+        if _shared_client is None:
+            client = TelegramClient(
+                StringSession(session.session_string),
+                session.api_id,
+                session.api_hash,
+                proxy=proxy,
+                timeout=15,
+                connection_retries=2,
+                retry_delay=1,
+            )
+            try:
+                await asyncio.wait_for(client.connect(), timeout=_CONNECT_TIMEOUT_SECONDS)
+            except BaseException:
+                try:
+                    await asyncio.wait_for(client.disconnect(), timeout=5)
+                except BaseException:  # noqa: BLE001
+                    pass
+                raise
+            _shared_client, _shared_key = client, key
+
+        try:
+            yield _shared_client
+        except BaseException as exc:
+            # FloodWait и «канал не найден» — штатные ответы Telegram, соединение живо.
+            # Любая другая ошибка/таймаут/отмена задачи — подключение могло зависнуть,
+            # поэтому пересоздаём его в следующий раз.
+            if type(exc).__name__ not in {"FloodWaitError", "TelegramClientError", "UsernameNotOccupiedError",
+                                          "UsernameInvalidError", "ChannelPrivateError", "ValueError"}:
+                await _drop_shared()
+            raise
 
 
 async def check_session(session: TelegramSession) -> dict[str, Any]:

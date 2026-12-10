@@ -69,6 +69,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     try:
         async with AsyncSessionLocal() as db:
             recovered = await recover_stuck_jobs(db, stale_minutes=30)
+            await db.commit()  # сессия не из get_db — без commit изменения откатываются
         if recovered:
             logger.warning(
                 Events.WORKER_HEARTBEAT,

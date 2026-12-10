@@ -151,7 +151,13 @@ class SchedulerService:
         async with AsyncSessionLocal() as db:
             try:
                 recovered = await recover_stuck_jobs(db, stale_minutes=_STUCK_JOB_STALE_MINUTES)
+                # Сессия создана напрямую (не через get_db), поэтому без явного commit
+                # все изменения откатываются при выходе из `async with`: в логе задачи
+                # «восстановлены», а в БД остаются running — и занимают слоты платформы
+                # (так telegram-источники и простаивали).
+                await db.commit()
             except Exception as exc:
+                await db.rollback()
                 logger.error(
                     Events.WORKER_UNEXPECTED_ERROR,
                     message=f"Stuck-job sweep failed: {exc}",
