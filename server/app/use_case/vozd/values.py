@@ -259,7 +259,7 @@ async def _work(user_id: int, group_id: int | None, provider: str | None, model:
             raw_tokens.extend(bl.tokenize(t))
         raw_tokens = [w for w in raw_tokens if len(w) >= MIN_TOKEN_LEN and w not in STOPWORDS]
         uniq = sorted(set(raw_tokens))
-        lemma_by_token = dict(zip(uniq, lemmatize_ru_batch(uniq))) if uniq else {}
+        lemma_by_token = dict(zip(uniq, await asyncio.to_thread(lemmatize_ru_batch, uniq))) if uniq else {}
         lemma_counts: Counter[str] = Counter(lemma_by_token.get(w, w) for w in raw_tokens)
         total_tokens = sum(lemma_counts.values())
 
