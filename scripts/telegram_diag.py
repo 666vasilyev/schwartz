@@ -118,9 +118,9 @@ async def main(fix: bool, fix_active: bool = False) -> None:
 
         print("\n=== 7. Решения планировщика по telegram за 24 часа (schedule_logs)")
         for r in (await db.execute(text(
-            "SELECT l.trigger_reason, count(*) c, max(l.created_at) last_at FROM schedule_logs l "
+            "SELECT l.trigger_reason, count(*) c, max(l.fired_at) last_at FROM schedule_logs l "
             "JOIN sources s ON s.id=l.source_id WHERE s.source_type='telegram' "
-            "AND l.created_at > now() - interval '24 hours' GROUP BY l.trigger_reason ORDER BY c DESC"
+            "AND l.fired_at > now() - interval '24 hours' GROUP BY l.trigger_reason ORDER BY c DESC"
         ))).all():
             print(f"  {r.trigger_reason:24} шт={r.c:5} последний={r.last_at}")
 
