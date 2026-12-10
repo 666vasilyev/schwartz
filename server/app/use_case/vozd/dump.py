@@ -1,6 +1,7 @@
 """JSON-дамп данных социальной группы проекта vozd (потоковая сборка)."""
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from collections.abc import AsyncGenerator
@@ -88,14 +89,30 @@ async def iter_dump(group_id: int) -> AsyncGenerator[str, None]:
 
 
 async def write_dump_file(group_id: int) -> str:
-    """Записать дамп на диск; возвращает путь к файлу."""
+    """Записать дамп на диск; возвращает путь к файлу.
+
+    Дамп для крупной группы (много постов/участников) может весить десятки
+    мегабайт, а запись на диск (open/write/os.replace) — синхронный блокирующий
+    вызов. Раньше он выполнялся прямо в async def, то есть блокировал
+    единственный event loop сервера на всё время записи — при частых авто-
+    прогонах (vozd_scheduler, interval по умолчанию 24ч на группу, но тикает
+    каждую минуту и может совпасть с чем угодно) это проявлялось как
+    "плавающие" таймауты у СОВЕРШЕННО несвязанных запросов (например,
+    GET /api/v1/vozd/groups), потому что в момент записи дампа event loop
+    был занят и не мог обслуживать другие входящие запросы. Сами DB-запросы
+    в iter_dump асинхронные и не блокируют, проблема была именно в fh.write.
+    """
     directory = get_settings().vozd_dump_dir
-    os.makedirs(directory, exist_ok=True)
+    await asyncio.to_thread(os.makedirs, directory, exist_ok=True)
     stamp = datetime.now(tz=timezone.utc).strftime("%Y%m%d_%H%M%S")
     path = os.path.join(directory, f"group_{group_id}_{stamp}.json")
     tmp = path + ".part"
-    with open(tmp, "w", encoding="utf-8") as fh:
+
+    fh = await asyncio.to_thread(open, tmp, "w", encoding="utf-8")
+    try:
         async for chunk in iter_dump(group_id):
-            fh.write(chunk)
-    os.replace(tmp, path)
+            await asyncio.to_thread(fh.write, chunk)
+    finally:
+        await asyncio.to_thread(fh.close)
+    await asyncio.to_thread(os.replace, tmp, path)
     return path
