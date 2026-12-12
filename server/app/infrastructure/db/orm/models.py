@@ -904,6 +904,28 @@ class MarkupDocument(Base):
     )
 
 
+class StoredFile(Base):
+    """
+    Файл из хранилища проекта (wall / vozd). Лежит на диске в FILES_ROOT/<project>/<stored_name>
+    (у каждого проекта своя директория), пользователь скачивает его через API.
+    original_name — имя, под которым файл отдаётся при скачивании; stored_name — имя на диске (uuid).
+    """
+
+    __tablename__ = "stored_files"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project: Mapped[str] = mapped_column(String(16), nullable=False, index=True)  # wall | vozd
+    original_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    stored_name: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    content_type: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    uploaded_by_user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+
+
 # ─── Проекты: изоляция wall / vozd ──────────────────────────────────────────
 # Импорт в конце файла: модели vozd регистрируются в Base.metadata (alembic),
 # а глобальный фильтр project='wall' вешается на Post и Source.

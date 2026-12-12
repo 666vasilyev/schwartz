@@ -68,6 +68,10 @@ class Settings(BaseSettings):
     # Каталог для загружаемых файлов (картинки источников и т.п.). Должен быть
     # на персистентном volume — см. docker-compose.yml (media_uploads).
     media_root: str = Field(default="/app/media", alias="MEDIA_ROOT")
+    # Хранилище пользовательских файлов (wall/vozd, скачиваются через API с авторизацией).
+    # Намеренно ВНЕ MEDIA_ROOT: тот каталог nginx отдаёт публично, без проверки токена.
+    files_root: str = Field(default="/app/files", alias="FILES_ROOT")
+    files_max_mb: int = Field(default=200, alias="FILES_MAX_MB")
     prompts_root: str = Field(default="/app/server/prompts", alias="PROMPTS_ROOT")
 
     # ── Auth ─────────────────────────────────────────────────────────────────

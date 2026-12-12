@@ -27,6 +27,8 @@ services:
       - hf_cache:/cache/huggingface
       - stanza_cache:/cache/stanza
       - media_uploads:/app/media
+      # Файлы проектов wall/vozd (не публикуются nginx'ом, только через API)
+      - user_files:/app/files
       - ./server/prompts:/app/server/prompts
       # Готовый docker-образ клиента-сборщика (docker save) — отдаётся GET /api/v1/collectors/template/image
       - ./collector_template:/app/collector_template:ro
@@ -78,3 +80,4 @@ volumes:
   hf_cache:
   stanza_cache:
   media_uploads:
+  user_files:

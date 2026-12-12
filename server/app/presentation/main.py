@@ -25,6 +25,7 @@ from app.presentation.api.routes.source_categories import router as source_categ
 from app.presentation.api.routes.collection import router as collection_router
 from app.presentation.api.routes.collectors import router as collectors_router
 from app.presentation.api.routes.complaints import router as complaints_router
+from app.presentation.api.routes.files import router as files_router
 from app.presentation.api.routes.markups import router as markups_router
 from app.presentation.api.routes.trend_cache import router as trend_cache_router
 from app.presentation.api.routes.posts import router as posts_router
@@ -162,6 +163,7 @@ app.include_router(llm_settings_router)
 app.include_router(complaints_router)
 app.include_router(collectors_router)
 app.include_router(markups_router)
+app.include_router(files_router)
 app.include_router(trend_cache_router)
 app.include_router(analytics_router)
 app.include_router(vozd_analytics_router)
