@@ -71,6 +71,8 @@ class Events:
     COMPLAINT_DISPATCH_SENT = "complaint.dispatch.sent"
     COMPLAINT_DISPATCH_DRY_RUN = "complaint.dispatch.dry_run"
     COMPLAINT_DISPATCH_FAILED = "complaint.dispatch.failed"
+    RESPONSE_ACTION_PREPARED = "response_action.prepared"
+    RESPONSE_ACTION_SENT = "response_action.sent"
 
     # ── HTTP requests (middleware) ─────────────────────────────────────────
     HTTP_REQUEST_STARTED = "http.request.started"

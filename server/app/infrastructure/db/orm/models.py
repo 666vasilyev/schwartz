@@ -926,6 +926,44 @@ class StoredFile(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
 
 
+class ResponseActionLog(Base):
+    """
+    Журнал мер реагирования (use_case/response_actions): подготовка ответного материала по подборке новостей.
+
+    Одна запись — один запуск «Подготовить ответное действие»: кто и когда, какие новости (post_ids), тип
+    действия (код из services/response_actions/catalog.py) и сценарий (prevention | containment),
+    параметры (аудитория, канал, тональность, направление), промпт и модель, результат генерации.
+    Для обращений после отправки сюда же пишутся статус и ссылки на строки report_dispatch_logs.
+    status: generated — подготовлено; dry_run | sent | failed — итог последней отправки обращения.
+    """
+
+    __tablename__ = "response_action_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+    created_by_user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    action: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    scenario: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    post_ids: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    primary_post_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    source_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("sources.id", ondelete="SET NULL"), nullable=True, index=True)
+    audience: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    channel: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    tone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    direction: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    prompt_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    provider: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    title: Mapped[str] = mapped_column(String(512), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="generated", index=True)
+    dispatch_log_ids: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 # ─── Проекты: изоляция wall / vozd ──────────────────────────────────────────
 # Импорт в конце файла: модели vozd регистрируются в Base.metadata (alembic),
 # а глобальный фильтр project='wall' вешается на Post и Source.

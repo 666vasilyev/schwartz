@@ -29,6 +29,7 @@ from .collector import (
     update_collector,
 )
 from .common import utcnow
+from .response_action_log import add_response_log, get_response_log, list_response_logs, update_response_log
 from .stored_file import create_stored_file, delete_stored_file, get_stored_file, list_stored_files
 from .markup_document import create_markup, delete_markup, get_markup, list_markups, update_markup
 from .dispatch_log import add_dispatch_log, get_dispatch_log, list_dispatch_logs
@@ -119,6 +120,10 @@ __all__ = [
     "delete_stored_file",
     "get_stored_file",
     "list_stored_files",
+    "add_response_log",
+    "get_response_log",
+    "list_response_logs",
+    "update_response_log",
     "add_dispatch_log",
     "get_dispatch_log",
     "list_dispatch_logs",
