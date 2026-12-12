@@ -29,6 +29,7 @@ from .collector import (
     update_collector,
 )
 from .common import utcnow
+from .markup_document import create_markup, delete_markup, get_markup, list_markups, update_markup
 from .dispatch_log import add_dispatch_log, get_dispatch_log, list_dispatch_logs
 from .post import (
     get_post_by_id,
@@ -108,6 +109,11 @@ __all__ = [
     "get_collector_by_name",
     "list_collectors",
     "update_collector",
+    "create_markup",
+    "delete_markup",
+    "get_markup",
+    "list_markups",
+    "update_markup",
     "add_dispatch_log",
     "get_dispatch_log",
     "list_dispatch_logs",

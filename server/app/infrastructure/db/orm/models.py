@@ -860,6 +860,36 @@ class Collector(Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class MarkupDocument(Base):
+    """
+    Размеченный текст со вкладки «Разметка» (нарративы и ценности).
+
+    text — исходный текст как в редакторе; annotations — список выделений
+    [{id, start, end, tag, kind?, ...}], start/end — смещения в text (символы, end не включая).
+    Выделения могут перекрываться/вкладываться. Набор полей внутри выделения не
+    жёстко ограничен: фронт может добавлять свои. revision растёт при каждом сохранении
+    (защита от перезаписи чужих правок: PATCH с expected_revision).
+    """
+
+    __tablename__ = "markup_documents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    annotations: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_by_user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    updated_by_user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False, index=True
+    )
+
+
 # ─── Проекты: изоляция wall / vozd ──────────────────────────────────────────
 # Импорт в конце файла: модели vozd регистрируются в Base.metadata (alembic),
 # а глобальный фильтр project='wall' вешается на Post и Source.
