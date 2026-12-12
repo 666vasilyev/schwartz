@@ -13,11 +13,17 @@ class Settings(BaseSettings):
     )
 
     # ── LLM ───────────────────────────────────────────────────────────────────
-    llm_provider: str = "ollama"
-    llm_model: str = "gemma4:31b"
+    # Всё задаётся в .env: LLM_PROVIDER, LLM_MODEL, OLLAMA_BASE_URL, OLLAMA_API_KEY, OLLAMA_MODELS
+    llm_provider: str = Field(default="ollama", alias="LLM_PROVIDER")
+    llm_model: str = Field(default="gemma4:31b", alias="LLM_MODEL")
 
-    # Ollama — локальный сервер с открытыми моделями
-    ollama_base_url: str = "http://10.0.21.10:11434/v1"
+    # Ollama (или любой OpenAI-совместимый сервер): адрес С /v1, например http://host:11434/v1.
+    # Адрес без значения по умолчанию — берётся только из .env.
+    ollama_base_url: str = Field(default="", alias="OLLAMA_BASE_URL")
+    # Ключ (Bearer) — нужен, если перед Ollama стоит прокси/шлюз с авторизацией; пустой — без заголовка
+    ollama_api_key: str = Field(default="", alias="OLLAMA_API_KEY")
+    # Дополнительные модели для списка выбора (через запятую); активная LLM_MODEL добавляется сама
+    ollama_models: str = Field(default="", alias="OLLAMA_MODELS")
 
     # OpenAI
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")

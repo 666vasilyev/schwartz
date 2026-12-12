@@ -31,14 +31,19 @@ logger = get_logger(__name__)
 class OllamaProvider(LLMProvider):
     """
     Провайдер для локального Ollama-сервера.
-    base_url — адрес с /v1, например http://10.0.21.10:11434/v1
+    base_url — адрес с /v1 (из OLLAMA_BASE_URL), например http://host:11434/v1
+    api_key — необязательный Bearer-ключ (OLLAMA_API_KEY)
     """
 
-    def __init__(self, base_url: str) -> None:
+    def __init__(self, base_url: str, api_key: str = "") -> None:
+        if not base_url.strip():
+            raise ValueError("Не задан OLLAMA_BASE_URL (адрес сервера Ollama с /v1) — добавьте его в .env")
         # base_url вида "http://host:port/v1" → нам нужен /v1/chat/completions
-        self._chat_url = base_url.rstrip("/") + "/chat/completions"
+        self._chat_url = base_url.strip().rstrip("/") + "/chat/completions"
+        headers = {"Authorization": f"Bearer {api_key.strip()}"} if api_key.strip() else {}
         self._http = httpx.AsyncClient(
             timeout=httpx.Timeout(120.0, connect=10.0),
+            headers=headers,
         )
 
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))

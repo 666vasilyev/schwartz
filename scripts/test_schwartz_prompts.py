@@ -19,8 +19,12 @@ from pathlib import Path
 import httpx
 
 # ── Конфигурация ──────────────────────────────────────────────────────────────
-OLLAMA_BASE_URL = "http://10.0.21.10:11434"
-MODEL = "gemma4:31b"
+import os
+
+# Берётся из окружения (.env сервера): OLLAMA_BASE_URL (с /v1 или без), LLM_MODEL, OLLAMA_API_KEY
+OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "").rstrip("/").removesuffix("/v1")
+MODEL = os.environ.get("LLM_MODEL", "gemma4:31b")
+OLLAMA_API_KEY = os.environ.get("OLLAMA_API_KEY", "")
 TIMEOUT = 120.0
 
 SCHWARTZ_KEYS = (
@@ -282,6 +286,7 @@ async def call_ollama(
         f"{OLLAMA_BASE_URL}/v1/chat/completions",
         json=payload,
         timeout=TIMEOUT,
+        headers={"Authorization": f"Bearer {OLLAMA_API_KEY}"} if OLLAMA_API_KEY else None,
     )
     elapsed = time.monotonic() - t0
     resp.raise_for_status()
@@ -372,7 +377,7 @@ async def main() -> None:
     # Проверка доступности Ollama
     async with httpx.AsyncClient() as probe:
         try:
-            r = await probe.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=5.0)
+            r = await probe.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=5.0, headers={"Authorization": f"Bearer {OLLAMA_API_KEY}"} if OLLAMA_API_KEY else None)
             models = [m["name"] for m in r.json().get("models", [])]
             print(f"Ollama OK. Модели: {models[:5]}")
         except Exception as e:

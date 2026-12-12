@@ -11,8 +11,8 @@ import os
 
 import httpx
 
-BASE = os.environ.get("OLLAMA_BASE_URL", "http://10.0.21.10:11434/v1").rstrip("/")
-MODEL = os.environ.get("PROBE_MODEL", "gemma4:31b")
+BASE = os.environ["OLLAMA_BASE_URL"].rstrip("/")
+MODEL = os.environ.get("PROBE_MODEL") or os.environ.get("LLM_MODEL", "gemma4:31b")
 MESSAGES = [
     {"role": "system", "content": 'Ответь только JSON вида {"title": "...", "summary": "..."}'},
     {"role": "user", "content": "Новости: в городе открыли новый мост через реку. Сделай заголовок и саммари."},
@@ -32,7 +32,7 @@ def main() -> None:
     for name, (path, extra) in VARIANTS.items():
         payload = {"model": MODEL, "messages": MESSAGES, "stream": False, "temperature": 0.1, **extra}
         try:
-            r = httpx.post(BASE + path, json=payload, timeout=180)
+            r = httpx.post(BASE + path, json=payload, timeout=180, headers={"Authorization": f"Bearer {os.environ['OLLAMA_API_KEY']}"} if os.environ.get("OLLAMA_API_KEY") else None)
             r.raise_for_status()
             ch = r.json()["choices"][0]
             msg = ch["message"]

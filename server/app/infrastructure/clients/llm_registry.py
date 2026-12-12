@@ -49,6 +49,13 @@ def init_from_settings() -> None:
     s = get_settings()
     _active_provider_name = s.llm_provider
     _active_model = s.llm_model
+    # Список выбора пополняется из .env: OLLAMA_MODELS и активная LLM_MODEL
+    if s.llm_provider in MODELS_CATALOG:
+        models = MODELS_CATALOG[s.llm_provider]["models"]
+        extra = [m.strip() for m in s.ollama_models.split(",") if m.strip()] if s.llm_provider == "ollama" else []
+        for m in [*extra, s.llm_model]:
+            if m and m not in models:
+                models.append(m)
     logger.info("llm_registry_init", provider=_active_provider_name, model=_active_model)
 
 
@@ -84,7 +91,7 @@ def get_provider(provider_name: str | None = None):
     s = get_settings()
 
     if provider_name == "ollama":
-        instance = OllamaProvider(base_url=s.ollama_base_url)
+        instance = OllamaProvider(base_url=s.ollama_base_url, api_key=s.ollama_api_key)
     elif provider_name == "openai":
         instance = OpenAIProvider(api_key=s.openai_api_key, base_url=s.openai_base_url, proxy=s.proxy or None)
     else:
