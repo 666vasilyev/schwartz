@@ -23,6 +23,7 @@ from app.presentation.schemas.collection_job import (
     WorkerState,
 )
 from app.use_case.collection import jobs as jobs_uc
+from app.use_case.collectors import manage as collectors_uc
 
 router = APIRouter(
     prefix="/api/v1/collection", tags=["Collection Jobs"], dependencies=[Depends(get_current_user)]
@@ -178,10 +179,14 @@ async def queue_state(
 @router.get(
     "/workers",
     response_model=list[WorkerState],
-    summary="Состояние worker-процессов",
+    summary="Состояние исполнителей: встроенный worker + зарегистрированные клиенты-сборщики",
 )
-async def workers_state() -> list[WorkerState]:
-    return [
+async def workers_state(db: AsyncSession = Depends(get_session)) -> list[WorkerState]:
+    """
+    Первым идёт встроенный worker сервера (kind=local), далее клиенты-сборщики из реестра
+    /api/v1/collectors (kind=remote; is_running = был heartbeat недавно).
+    """
+    items = [
         WorkerState(
             worker_id=_worker.worker_id,
             running_jobs=_worker.running_jobs,
@@ -189,6 +194,24 @@ async def workers_state() -> list[WorkerState]:
             is_running=_worker.is_running,
         )
     ]
+    for row in await collectors_uc.list_all(db):
+        c = collectors_uc.to_read(row)
+        items.append(
+            WorkerState(
+                worker_id=f"remote:{c.name}",
+                running_jobs=0,
+                max_concurrent=0,
+                is_running=c.online and c.status == "active",
+                kind="remote",
+                collector_id=c.id,
+                name=c.name,
+                base_url=c.base_url,
+                platforms=c.platforms,
+                status=c.status,
+                last_seen_at=c.last_seen_at,
+            )
+        )
+    return items
 
 
 @router.get(

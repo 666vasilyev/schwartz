@@ -134,10 +134,22 @@ class QueueStats(BaseModel):
 
 
 class WorkerState(BaseModel):
+    """
+    Исполнитель задач сбора. kind=local — встроенный worker процесса server (как и раньше);
+    kind=remote — клиент-сборщик из реестра collectors (развёрнутый из шаблона). Для remote
+    running_jobs/max_concurrent пока 0: шедулер ещё не раздаёт задачи на удалённые клиенты.
+    """
     worker_id: str
     running_jobs: int
     max_concurrent: int
     is_running: bool
+    kind: str = "local"  # local | remote
+    collector_id: int | None = None
+    name: str | None = None
+    base_url: str | None = None
+    platforms: list[str] = []
+    status: str | None = None  # active | disabled (только remote)
+    last_seen_at: datetime | None = None
 
 
 class StuckJobsResponse(BaseModel):

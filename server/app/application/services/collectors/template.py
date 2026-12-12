@@ -30,7 +30,7 @@ DEPLOY_INSTRUCTIONS = f"""\
   3. (если клиент в другой сети) поднять VPN по шаблону GET /api/v1/collectors/template/vpn-config
   4. Создать .env по примеру из этого ответа (env_example) и запустить:
        docker run -d --name collector --env-file .env -p 8080:8080 {IMAGE_TAG}
-  5. При старте клиент сам вызовет POST /api/v1/collectors/register и появится в GET /api/v1/collectors
+  5. При старте клиент сам вызовет POST /api/v1/collectors/register и появится в GET /api/v1/collectors и в GET /api/v1/collection/workers (kind=remote)
      (online=true, пока идёт heartbeat). Регистрация требует общий секрет COLLECTOR_SHARED_SECRET.
 
 Важно: пока что реестр носит информационный характер — шедулер сервера собирает через
