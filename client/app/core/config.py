@@ -32,6 +32,14 @@ class Settings(BaseSettings):
     # Совпадает с server.collector_shared_secret; пустой — не требовать Bearer к POST /collect*
     collector_shared_secret: str = ""
 
+    # Регистрация на сервере при старте (пустой server_url — клиент работает автономно, как раньше)
+    server_url: str = ""  # например http://10.8.0.1:8001
+    collector_name: str = ""  # уникальное имя клиента
+    collector_public_url: str = ""  # адрес, по которому сервер достучится до этого клиента
+    collector_vpn_address: str = ""
+    collector_platforms: str = "vk,rss,telegram"
+    collector_version: str = "0.1.0"
+
     # Прокси для исходящих запросов: Telegram MTProto (например socks5://127.0.0.1:1080)
     proxy: str = ""
 

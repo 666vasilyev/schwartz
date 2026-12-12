@@ -28,6 +28,8 @@ services:
       - stanza_cache:/cache/stanza
       - media_uploads:/app/media
       - ./server/prompts:/app/server/prompts
+      # Готовый docker-образ клиента-сборщика (docker save) — отдаётся GET /api/v1/collectors/template/image
+      - ./collector_template:/app/collector_template:ro
     ports:
       - "8001:8000"
     depends_on:

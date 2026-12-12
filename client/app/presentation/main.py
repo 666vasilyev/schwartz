@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.application.services.registration import registrar
 from app.core.config import get_settings
 from app.presentation.api.routes import collector
 from app.utils.logger import configure_logging, get_logger
@@ -17,7 +18,9 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("startup_begin", env=settings.app_env)
+    registrar_task = registrar.start(settings)
     yield
+    await registrar.stop(registrar_task)
     logger.info("shutdown")
 
 

@@ -43,6 +43,15 @@ def iso(dt: Any) -> str | None:
     return dt.isoformat() if dt is not None else None
 
 
+def avatar_url(user: "VozdUser") -> str | None:
+    """Ссылка на аватар — из VK-профиля (photo_200, см. vk/vozd.py: USER_FIELDS и
+    collector._collect_profile). Для Telegram и для VK-пользователей без собранного
+    профиля (profile_status != "ok") — None, фронт показывает заглушку."""
+    if user.platform != "vk" or not user.profile:
+        return None
+    return user.profile.get("photo_200") or user.profile.get("photo_max") or None
+
+
 def author_uid_for(platform: str, author_id: Any) -> str | None:
     """Универсальный ID автора: человек — `vk:123`, сообщество — `vk:community123`."""
     if not isinstance(author_id, int) or author_id == 0:
@@ -286,6 +295,7 @@ async def user_details(
             "first_name": u.first_name,
             "last_name": u.last_name,
             "profile_status": u.profile_status,
+            "avatar_url": avatar_url(u),
         }
         if with_profile:
             d.update(

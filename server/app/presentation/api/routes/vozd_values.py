@@ -4,7 +4,8 @@
   — редактор реестра (общий на весь vozd):
       GET    /values/categories                              — список категорий с числом лемм;
       POST   /values/categories                               — добавить категорию;
-      GET    /values/categories/{category_id}/lemmas          — леммы категории;
+      DELETE /values/categories/{category_id}                 — удалить категорию целиком (вместе с её леммами);
+      GET    /values/categories/{category_id}/lemmas          — леммы категории (поиск + пагинация);
       POST   /values/categories/{category_id}/lemmas          — добавить леммы (оператором);
       DELETE /values/categories/{category_id}/lemmas/{lemma_id} — убрать лемму из категории;
   — профиль пользователя:
@@ -42,9 +43,20 @@ async def categories_create(body: VozdValueCategoryCreate, db: AsyncSession = De
     return await values.create_category(db, body.name)
 
 
+@router.delete("/values/categories/{category_id}", summary="Удалить категорию (вместе со всеми её леммами)")
+async def categories_delete(category_id: int = Path(..., ge=1), db: AsyncSession = Depends(get_vozd_session)) -> dict[str, Any]:
+    return await values.delete_category(db, category_id)
+
+
 @router.get("/values/categories/{category_id}/lemmas", summary="Леммы категории")
-async def lemmas_list(category_id: int = Path(..., ge=1), db: AsyncSession = Depends(get_vozd_session)) -> dict[str, Any]:
-    return await values.list_lemmas(db, category_id)
+async def lemmas_list(
+    category_id: int = Path(..., ge=1),
+    q: str | None = Query(None, max_length=255, description="Поиск по тексту леммы; без q — все леммы категории"),
+    skip: int = Query(0, ge=0, description="Сколько лемм пропустить (для постраничной выдачи)"),
+    limit: int = Query(100, ge=1, le=500, description="Сколько лемм вернуть за раз"),
+    db: AsyncSession = Depends(get_vozd_session),
+) -> dict[str, Any]:
+    return await values.list_lemmas(db, category_id, q=q, skip=skip, limit=limit)
 
 
 @router.post("/values/categories/{category_id}/lemmas", summary="Добавить леммы в категорию")

@@ -46,3 +46,21 @@ class LLMPromptContentResponse(BaseModel):
     name: str = Field(description="Имя промпта")
     path: str = Field(description="Путь к файлу на сервере")
     content: str = Field(description="Содержимое файла как есть (без подстановки плейсхолдеров)")
+
+
+class LLMPromptUpdateRequest(BaseModel):
+    """Перезапись текста существующего промпта."""
+    content: str = Field(description="Новый текст промпта целиком")
+
+
+class LLMPromptCreateRequest(BaseModel):
+    """Создание нового файла промпта."""
+    name: str = Field(description="Имя без расширения: латиница, цифры, _ и -")
+    content: str = Field(description="Текст промпта")
+
+
+class LLMPromptSaveResponse(BaseModel):
+    name: str
+    path: str = Field(description="Путь к файлу на сервере")
+    changed: bool = Field(description="Текст отличался от прежнего")
+    backup_path: str | None = Field(default=None, description="Куда сохранена прежняя версия (при перезаписи)")

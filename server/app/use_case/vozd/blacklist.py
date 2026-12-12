@@ -270,6 +270,7 @@ def _user_item(b: VozdBlacklistUser, user: VozdUser | None) -> dict[str, Any]:
         "first_name": user.first_name if user else None,
         "last_name": user.last_name if user else None,
         "username": user.username if user else None,
+        "avatar_url": common.avatar_url(user) if user else None,
         "note": b.note,
         "created_at": common.iso(b.created_at),
     }

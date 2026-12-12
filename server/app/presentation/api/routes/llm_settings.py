@@ -5,13 +5,24 @@ GET  /api/v1/llm/active          — активный провайдер и мо
 PATCH /api/v1/llm/active         — сменить провайдер/модель в рантайме
 GET  /api/v1/llm/prompts         — список промптов (server/prompts/*.txt) — «мастер промты» и их расположение
 GET  /api/v1/llm/prompts/{name}  — содержимое одного промпта
+PUT  /api/v1/llm/prompts/{name}  — перезаписать промпт (прежняя версия → .history)
+POST /api/v1/llm/prompts         — создать новый файл промпта
 """
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.infrastructure.clients import llm_registry
-from app.infrastructure.prompts import PromptNotFoundError, list_prompts, load_prompt, prompt_file_path
+from app.infrastructure.prompts import (
+    PromptExistsError,
+    PromptNotFoundError,
+    PromptValidationError,
+    create_prompt,
+    list_prompts,
+    load_prompt,
+    prompt_file_path,
+    update_prompt,
+)
 from app.presentation.api.dependencies import get_current_user
 from app.presentation.schemas.llm_settings import (
     LLMActiveRequest,
@@ -19,6 +30,9 @@ from app.presentation.schemas.llm_settings import (
     LLMCatalogResponse,
     LLMModelGroup,
     LLMPromptContentResponse,
+    LLMPromptCreateRequest,
+    LLMPromptSaveResponse,
+    LLMPromptUpdateRequest,
     LLMPromptInfo,
     LLMPromptListResponse,
 )
@@ -95,3 +109,37 @@ def get_llm_prompt(name: str) -> LLMPromptContentResponse:
     except PromptNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return LLMPromptContentResponse(name=name, path=str(prompt_file_path(name)), content=content)
+
+
+@router.put(
+    "/prompts/{name}",
+    response_model=LLMPromptSaveResponse,
+    summary="Сохранить промпт (перезаписать файл)",
+)
+def put_llm_prompt(name: str, body: LLMPromptUpdateRequest) -> LLMPromptSaveResponse:
+    """
+    Перезаписывает server/prompts/<name>.txt — действует со следующего запроса, без рестарта.
+    Прежняя версия сохраняется в server/prompts/.history/. Для динамических шаблонов
+    ({плейсхолдеры}) новые имена полей не допускаются, лишние скобки нужно экранировать {{ }}.
+    """
+    try:
+        return LLMPromptSaveResponse(**update_prompt(name, body.content))
+    except PromptNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except PromptValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+@router.post(
+    "/prompts",
+    response_model=LLMPromptSaveResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Создать новый файл промпта",
+)
+def post_llm_prompt(body: LLMPromptCreateRequest) -> LLMPromptSaveResponse:
+    try:
+        return LLMPromptSaveResponse(**create_prompt(body.name, body.content))
+    except PromptExistsError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except PromptValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc

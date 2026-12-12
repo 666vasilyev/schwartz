@@ -80,3 +80,7 @@ server\app\utils\tg_session_exporter.py
 vozd_dumps/
 # local helper scripts and any JSON files
 dump.json
+
+# Docker-образ шаблона клиента-сборщика (собирается вручную, см. collector_template/README.md)
+collector_template/*.tar
+Claude outputs/*

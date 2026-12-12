@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from collections.abc import AsyncGenerator
 
@@ -22,6 +23,7 @@ from app.presentation.api.routes.auth import router as auth_router
 from app.presentation.api.routes.clusters import router as clusters_router
 from app.presentation.api.routes.source_categories import router as source_categories_router
 from app.presentation.api.routes.collection import router as collection_router
+from app.presentation.api.routes.collectors import router as collectors_router
 from app.presentation.api.routes.complaints import router as complaints_router
 from app.presentation.api.routes.trend_cache import router as trend_cache_router
 from app.presentation.api.routes.posts import router as posts_router
@@ -52,11 +54,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         # Прогреваем модель заранее — чтобы первый запрос к /clusters/run
         # не тратил 10+ секунд на загрузку и не гонялся с фоновым runner'ом.
         # Не падаем при ошибке: модель подгрузится лениво при первом запросе.
-        import asyncio
         try:
             await asyncio.to_thread(embedder._get_model)
         except Exception as exc:
             logger.warning("embedder_warmup_failed", error=str(exc))
+    # Та же причина, что и у эмбеддера выше: lemmatize_ru_batch (используется
+    # в vozd-фильтрах по чёрному списку слов, см. blacklist.load_filter) грузит
+    # spaCy ru_core_news_sm лениво, синглтоном на процесс — без прогрева первый
+    # же вызов /api/v1/vozd/groups для группы с непустым чёрным списком слов
+    # платит эту загрузку (несколько секунд) целиком сам, хотя сама загрузка
+    # и вынесена в поток и event loop не блокирует.
+    try:
+        from app.application.services.content.lemmatizer.ru import _get_nlp_light
+        await asyncio.to_thread(_get_nlp_light)
+    except Exception as exc:
+        logger.warning("lemmatizer_ru_warmup_failed", error=str(exc))
     # Подчистить задачи, застрявшие в running/queued/created с прошлого запуска
     # процесса (redeploy/restart/OOM во время выполнения — worker и scheduler
     # живут как asyncio-таски внутри этого же контейнера, и при его смерти
@@ -147,6 +159,7 @@ app.include_router(clusters_router)
 app.include_router(source_categories_router)
 app.include_router(llm_settings_router)
 app.include_router(complaints_router)
+app.include_router(collectors_router)
 app.include_router(trend_cache_router)
 app.include_router(analytics_router)
 app.include_router(vozd_analytics_router)

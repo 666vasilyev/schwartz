@@ -833,6 +833,34 @@ class ReportDispatchLog(Base):
     sent_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class Collector(Base):
+    """
+    Клиент-сборщик (контейнер client), известный серверу.
+
+    Появляется двумя путями: самостоятельно при старте клиента (POST /collectors/register
+    по общему секрету) или вручную оператором (POST /collectors). Живость определяется по
+    last_seen_at (heartbeat клиента). Пока что реестр — «витрина»: шедулер по-прежнему
+    ходит на COLLECTOR_BASE_URL; распределение задач по этим клиентам — следующий этап.
+    status: active — участвует в работе; disabled — отключён оператором.
+    """
+
+    __tablename__ = "collectors"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    base_url: Mapped[str] = mapped_column(String(512), nullable=False)
+    # Платформы, которые умеет собирать клиент: ["vk", "rss", "telegram"]
+    platforms: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active", index=True)
+    version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Адрес клиента в VPN-сети (если раздавался VPN-конфиг)
+    vpn_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    registered_via: Mapped[str] = mapped_column(String(16), nullable=False, default="manual")  # self | manual
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 # ─── Проекты: изоляция wall / vozd ──────────────────────────────────────────
 # Импорт в конце файла: модели vozd регистрируются в Base.metadata (alembic),
 # а глобальный фильтр project='wall' вешается на Post и Source.

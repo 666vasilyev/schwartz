@@ -21,6 +21,14 @@ from .collection_job import (
     recover_stuck_jobs,
     update_job,
 )
+from .collector import (
+    create_collector,
+    delete_collector,
+    get_collector,
+    get_collector_by_name,
+    list_collectors,
+    update_collector,
+)
 from .common import utcnow
 from .dispatch_log import add_dispatch_log, get_dispatch_log, list_dispatch_logs
 from .post import (
@@ -96,6 +104,12 @@ from .story_cluster import (
 
 __all__ = [
     # dispatch log (жалобы и отчёты)
+    "create_collector",
+    "delete_collector",
+    "get_collector",
+    "get_collector_by_name",
+    "list_collectors",
+    "update_collector",
     "add_dispatch_log",
     "get_dispatch_log",
     "list_dispatch_logs",

@@ -103,10 +103,30 @@ def _lemma_item(row: VozdValueLemma) -> dict[str, Any]:
     return {"id": row.id, "lemma": row.lemma, "source": row.source, "created_at": profiling.common.iso(row.created_at)}
 
 
-async def list_lemmas(db, category_id: int) -> dict[str, Any]:
+async def list_lemmas(
+    db, category_id: int, *, q: str | None = None, skip: int = 0, limit: int = 100
+) -> dict[str, Any]:
     cat = await _get_category(db, category_id)
-    rows = list((await db.execute(select(VozdValueLemma).where(VozdValueLemma.category_id == category_id).order_by(VozdValueLemma.lemma))).scalars())
-    return {"category": {"id": cat.id, "name": cat.name}, "lemmas": [_lemma_item(r) for r in rows]}
+    cond = [VozdValueLemma.category_id == category_id]
+    term = (q or "").strip().lower().replace("ё", "е")
+    if term:
+        esc = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        cond.append(VozdValueLemma.lemma.ilike(f"%{esc}%", escape="\\"))
+    total = (await db.execute(select(func.count()).select_from(VozdValueLemma).where(*cond))).scalar_one()
+    rows = list(
+        (
+            await db.execute(
+                select(VozdValueLemma).where(*cond).order_by(VozdValueLemma.lemma).offset(skip).limit(limit)
+            )
+        ).scalars()
+    )
+    return {
+        "category": {"id": cat.id, "name": cat.name},
+        "lemmas": [_lemma_item(r) for r in rows],
+        "total": int(total),
+        "skip": skip,
+        "limit": limit,
+    }
 
 
 async def add_lemmas(db, category_id: int, lemmas: list[str], *, source: str = "operator") -> dict[str, Any]:
@@ -130,6 +150,17 @@ async def remove_lemma(db, category_id: int, lemma_id: int) -> dict[str, Any]:
     await db.delete(row)
     await db.commit()
     return await list_lemmas(db, category_id)
+
+
+async def delete_category(db, category_id: int) -> dict[str, Any]:
+    """Удалить категорию целиком вместе со всеми её леммами (ON DELETE CASCADE на уровне БД,
+    см. VozdValueLemma.category_id). Профили пользователей, уже посчитанные по этой категории
+    (VozdUserValue.scores), не пересчитываются задним числом — просто перестанут её упоминать
+    при следующем пересчёте."""
+    row = await _get_category(db, category_id)
+    await db.delete(row)
+    await db.commit()
+    return {"id": category_id, "deleted": True}
 
 
 async def _registry(db) -> tuple[dict[int, str], dict[str, set[int]]]:

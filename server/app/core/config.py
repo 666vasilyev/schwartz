@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     )
     # Тот же секрет, что у collector; пустой — без заголовка Authorization (локальная разработка)
     collector_shared_secret: str = ""
+    # Шаблон клиента-сборщика: docker-образ (docker save → .tar), смонтированный в контейнер server
+    collector_image_path: str = Field(
+        default="/app/collector_template/collector-client.tar", alias="COLLECTOR_IMAGE_PATH"
+    )
+    # Клиент считается online, если heartbeat был не позже этого числа секунд назад
+    collector_online_seconds: int = Field(default=180, alias="COLLECTOR_ONLINE_SECONDS")
 
     # Каталог для загружаемых файлов (картинки источников и т.п.). Должен быть
     # на персистентном volume — см. docker-compose.yml (media_uploads).
