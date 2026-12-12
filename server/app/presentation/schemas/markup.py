@@ -2,59 +2,34 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 MAX_TEXT_CHARS = 2_000_000
-MAX_ANNOTATIONS = 20_000
 
-
-class MarkupAnnotation(BaseModel):
-    """
-    Одно выделение в тексте. start/end — смещения в text (символы, end не включительно).
-    Выделения могут перекрываться и вкладываться. Дополнительные поля фронта сохраняются как есть.
-    """
-    model_config = ConfigDict(extra="allow")
-
-    id: int | str = Field(description="Идентификатор выделения (в рамках документа), как в теге <ana id=…>")
-    start: int = Field(ge=0)
-    end: int = Field(ge=1)
-    tag: str = Field(min_length=1, max_length=64, description="Код нарратива/ценности: exp, prob, s, sc, …")
-    kind: str | None = Field(default=None, max_length=32, description="narrative | value (необязательно)")
-
-    @model_validator(mode="after")
-    def _check_range(self) -> "MarkupAnnotation":
-        if self.end <= self.start:
-            raise ValueError("end должен быть больше start")
-        return self
-
-
-def _validate_spans(text: str, annotations: list[MarkupAnnotation]) -> None:
-    if len(annotations) > MAX_ANNOTATIONS:
-        raise ValueError(f"Слишком много выделений (максимум {MAX_ANNOTATIONS})")
-    for a in annotations:
-        if a.end > len(text):
-            raise ValueError(f"Выделение id={a.id}: end={a.end} выходит за длину текста ({len(text)})")
+_TEXT_DESC = (
+    "Текст вместе с тегами выделений ровно в том виде, как его держит фронт: "
+    "<n><ana id=1, tag='exp'>фрагмент</n>. Сервер хранит его без изменений."
+)
 
 
 class MarkupCreateRequest(BaseModel):
     title: str = Field(min_length=1, max_length=255, description="Название документа")
-    text: str = Field(default="", max_length=MAX_TEXT_CHARS)
-    annotations: list[MarkupAnnotation] = Field(default_factory=list)
-
-    @model_validator(mode="after")
-    def _check(self) -> "MarkupCreateRequest":
-        _validate_spans(self.text, self.annotations)
-        return self
+    text: str = Field(default="", max_length=MAX_TEXT_CHARS, description=_TEXT_DESC)
 
 
 class MarkupUpdateRequest(BaseModel):
-    """Частичное сохранение. text и annotations при изменении текста передавайте вместе."""
     title: str | None = Field(default=None, min_length=1, max_length=255)
-    text: str | None = Field(default=None, max_length=MAX_TEXT_CHARS)
-    annotations: list[MarkupAnnotation] | None = None
+    text: str | None = Field(default=None, max_length=MAX_TEXT_CHARS, description=_TEXT_DESC)
     expected_revision: int | None = Field(
         default=None, description="Если задан и не совпадает с текущей revision — 409 (кто-то уже сохранил правки)"
     )
+
+
+class MarkupSpan(BaseModel):
+    id: int | str
+    tag: str
+    start: int = Field(description="Смещение в plain_text")
+    end: int = Field(description="Смещение в plain_text, не включая")
 
 
 class MarkupRead(BaseModel):
@@ -62,8 +37,10 @@ class MarkupRead(BaseModel):
 
     id: int
     title: str
-    text: str
-    annotations: list[dict]
+    text: str = Field(description=_TEXT_DESC)
+    plain_text: str = Field(description="Текст без тегов (производное, не хранится)")
+    annotations: list[MarkupSpan] = Field(description="Выделения, разобранные из тегов (производное)")
+    warnings: list[str] = Field(description="Незакрытые/лишние теги; текст всё равно сохранён как есть")
     revision: int
     created_by_user_id: int | None
     updated_by_user_id: int | None
@@ -72,7 +49,7 @@ class MarkupRead(BaseModel):
 
 
 class MarkupListItem(BaseModel):
-    """Строка списка — без текста и выделений."""
+    """Строка списка — без текста."""
     model_config = ConfigDict(from_attributes=True)
 
     id: int

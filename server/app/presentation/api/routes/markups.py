@@ -2,9 +2,9 @@
 Markups API — /api/v1/markups: хранилище размеченных текстов (вкладка «Разметка»).
 
 Эндпоинты:
-  POST   /api/v1/markups        — сохранить новый размеченный текст (title, text, annotations)
+  POST   /api/v1/markups        — сохранить размеченный текст (title, text с тегами <n><ana id=…, tag='…'>…</n> как есть)
   GET    /api/v1/markups        — список сохранённых (без текстов): q — поиск по названию, mine — только мои
-  GET    /api/v1/markups/{id}   — открыть для просмотра/редактирования (text + annotations + revision)
+  GET    /api/v1/markups/{id}   — открыть для просмотра/редактирования (text как есть + plain_text, annotations, warnings, revision)
   PATCH  /api/v1/markups/{id}   — сохранить правки (частично; expected_revision — защита от перезаписи)
   DELETE /api/v1/markups/{id}   — удалить
 """

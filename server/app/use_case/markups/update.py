@@ -5,7 +5,8 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.repositories import update_markup
-from app.presentation.schemas.markup import MarkupAnnotation, MarkupRead, MarkupUpdateRequest, _validate_spans
+from app.presentation.schemas.markup import MarkupRead, MarkupUpdateRequest
+from app.use_case.markups.common import derive_spans, to_read
 from app.use_case.markups.get import get_or_404
 
 
@@ -23,23 +24,11 @@ async def execute(db: AsyncSession, markup_id: int, body: MarkupUpdateRequest, *
         fields["title"] = body.title.strip()
     if body.text is not None:
         fields["text"] = body.text
-    if body.annotations is not None:
-        fields["annotations"] = [a.model_dump(exclude_none=True) for a in body.annotations]
-
-    if "text" in fields or "annotations" in fields:
-        final_text = fields.get("text", row.text)
-        final_spans = [MarkupAnnotation.model_validate(a) for a in fields.get("annotations", row.annotations or [])]
-        try:
-            _validate_spans(final_text, final_spans)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"{exc}. При смене text передавайте annotations вместе с ним.",
-            ) from exc
+        fields["annotations"] = derive_spans(body.text)
 
     if not fields:
-        return MarkupRead.model_validate(row)
+        return to_read(row)
 
     row = await update_markup(db, row, user_id=user_id, **fields)
     await db.commit()
-    return MarkupRead.model_validate(row)
+    return to_read(row)

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.infrastructure.db.orm.models import MarkupDocument
 from app.infrastructure.repositories import get_markup
 from app.presentation.schemas.markup import MarkupRead
+from app.use_case.markups.common import to_read
 
 
 async def get_or_404(db: AsyncSession, markup_id: int) -> MarkupDocument:
@@ -17,4 +18,4 @@ async def get_or_404(db: AsyncSession, markup_id: int) -> MarkupDocument:
 
 
 async def execute(db: AsyncSession, markup_id: int) -> MarkupRead:
-    return MarkupRead.model_validate(await get_or_404(db, markup_id))
+    return to_read(await get_or_404(db, markup_id))
