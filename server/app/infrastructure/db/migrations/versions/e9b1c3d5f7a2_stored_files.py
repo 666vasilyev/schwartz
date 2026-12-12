@@ -1,13 +1,13 @@
 """хранилище файлов проектов wall / vozd
 
-Revision ID: e7f8a9b0c1d2
+Revision ID: e9b1c3d5f7a2
 Revises: d6e7f8a9b0c1
 Create Date: 2026-12-12
 """
 from alembic import op
 import sqlalchemy as sa
 
-revision = "e7f8a9b0c1d2"
+revision = "e9b1c3d5f7a2"
 down_revision = "d6e7f8a9b0c1"
 branch_labels = None
 depends_on = None

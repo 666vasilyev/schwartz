@@ -1,14 +1,14 @@
 """журнал мер реагирования (ответные действия по подборке новостей)
 
 Revision ID: f8a9b0c1d2e3
-Revises: e7f8a9b0c1d2
+Revises: e9b1c3d5f7a2
 Create Date: 2026-12-12
 """
 from alembic import op
 import sqlalchemy as sa
 
 revision = "f8a9b0c1d2e3"
-down_revision = "e7f8a9b0c1d2"
+down_revision = "e9b1c3d5f7a2"
 branch_labels = None
 depends_on = None
 
