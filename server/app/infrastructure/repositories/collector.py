@@ -61,12 +61,3 @@ async def update_collector(db: AsyncSession, collector_id: int, **fields) -> Col
     await db.flush()
     await db.refresh(row)
     return row
-
-
-async def delete_collector(db: AsyncSession, collector_id: int) -> bool:
-    row = await get_collector(db, collector_id)
-    if row is None:
-        return False
-    await db.delete(row)
-    await db.flush()
-    return True

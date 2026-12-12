@@ -1,21 +1,17 @@
 """
 Реестр клиентов-сборщиков и шаблон для развёртывания новых (/api/v1/collectors).
 
-Для клиента (Bearer = COLLECTOR_SHARED_SECRET):
-  POST /register               — клиент сам сообщает серверу о себе при старте (идемпотентно по name)
-  POST /{id}/heartbeat         — «я жив» (раз в минуту)
-Для оператора (JWT пользователя):
-  GET    /                     — список клиентов (online / last_seen_at)
-  POST   /                     — добавить клиента вручную
-  GET    /{id}  PATCH /{id}  DELETE /{id}
-  GET    /template             — что скачать и как развернуть (инструкции, .env, статус файла образа)
-  GET    /template/image       — скачать docker-образ клиента (.tar для docker load)
-  GET    /template/vpn-config  — шаблон VPN-конфига (WireGuard, плейсхолдеры)
+Добавить сборщик (Bearer = COLLECTOR_SHARED_SECRET):
+  POST /register               — клиент сообщает серверу о себе (идемпотентно по name; повторный
+                                  вызов раз в минуту служит heartbeat'ом)
+Шаблон сборщика (JWT пользователя):
+  GET  /template/image         — скачать docker-образ клиента (.tar для docker load)
+  GET  /template/vpn-config    — шаблон VPN-конфига (WireGuard, плейсхолдеры)
+Список сборщиков — в существующем GET /api/v1/collection/workers (kind=remote).
 """
 from __future__ import annotations
 
 import hmac
-from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -25,15 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application.services.collectors import template as tpl
 from app.core.config import get_settings
 from app.presentation.api.dependencies import get_current_user, get_session
-from app.presentation.schemas.collectors import (
-    CollectorCreateRequest,
-    CollectorListResponse,
-    CollectorRead,
-    CollectorRegisterRequest,
-    CollectorRegisterResponse,
-    CollectorTemplateInfo,
-    CollectorUpdateRequest,
-)
+from app.presentation.schemas.collectors import CollectorRegisterRequest, CollectorRegisterResponse
 from app.use_case.collectors import manage as collectors_uc
 
 router = APIRouter(prefix="/api/v1/collectors", tags=["Collectors"])
@@ -59,52 +47,19 @@ async def require_collector_token(request: Request) -> None:
         )
 
 
-# ── для клиента ──────────────────────────────────────────────────────────────
+# ── добавить сборщик ─────────────────────────────────────────────────────────
 @router.post(
     "/register",
     response_model=CollectorRegisterResponse,
     dependencies=[Depends(require_collector_token)],
-    summary="Регистрация клиента-сборщика (вызывает сам клиент при старте)",
+    summary="Добавить сборщик (регистрация клиента; повторный вызов обновляет запись и служит heartbeat'ом)",
 )
 async def register_collector(body: CollectorRegisterRequest, db: AsyncSession = Depends(get_session)):
     row = await collectors_uc.register(db, body)
     return CollectorRegisterResponse(**collectors_uc.to_read(row).model_dump(), heartbeat_interval_seconds=_HEARTBEAT_SECONDS)
 
 
-@router.post(
-    "/{collector_id}/heartbeat",
-    response_model=CollectorRead,
-    dependencies=[Depends(require_collector_token)],
-    summary="Heartbeat клиента",
-)
-async def collector_heartbeat(collector_id: int, version: str | None = None, db: AsyncSession = Depends(get_session)):
-    return collectors_uc.to_read(await collectors_uc.heartbeat(db, collector_id, version))
-
-
-# ── шаблон (до /{id}, чтобы «template» не принимался за id) ─────────────────
-@router.get(
-    "/template",
-    response_model=CollectorTemplateInfo,
-    dependencies=[Depends(get_current_user)],
-    summary="Шаблон сборщика: наличие образа, инструкции, пример .env",
-)
-async def template_info() -> CollectorTemplateInfo:
-    path = Path(get_settings().collector_image_path)
-    exists = path.is_file()
-    stat = path.stat() if exists else None
-    return CollectorTemplateInfo(
-        image_available=exists,
-        image_filename=path.name,
-        image_size_bytes=stat.st_size if stat else None,
-        image_modified_at=datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc) if stat else None,
-        image_download_url="/api/v1/collectors/template/image",
-        vpn_template_download_url="/api/v1/collectors/template/vpn-config",
-        build_instructions=tpl.BUILD_INSTRUCTIONS,
-        deploy_instructions=tpl.DEPLOY_INSTRUCTIONS,
-        env_example=tpl.ENV_EXAMPLE,
-    )
-
-
+# ── шаблон сборщика ──────────────────────────────────────────────────────────
 @router.get(
     "/template/image",
     dependencies=[Depends(get_current_user)],
@@ -132,42 +87,3 @@ async def download_vpn_template() -> Response:
         media_type="text/plain; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="collector-vpn.conf.template"'},
     )
-
-
-# ── для оператора ────────────────────────────────────────────────────────────
-@router.get(
-    "",
-    response_model=CollectorListResponse,
-    dependencies=[Depends(get_current_user)],
-    summary="Список клиентов-сборщиков",
-)
-async def list_collectors(db: AsyncSession = Depends(get_session)) -> CollectorListResponse:
-    rows = await collectors_uc.list_all(db)
-    return CollectorListResponse(items=[collectors_uc.to_read(r) for r in rows], total=len(rows))
-
-
-@router.post(
-    "",
-    response_model=CollectorRead,
-    status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(get_current_user)],
-    summary="Добавить клиента-сборщика вручную",
-)
-async def create_collector(body: CollectorCreateRequest, db: AsyncSession = Depends(get_session)) -> CollectorRead:
-    return collectors_uc.to_read(await collectors_uc.create(db, body))
-
-
-@router.get("/{collector_id}", response_model=CollectorRead, dependencies=[Depends(get_current_user)], summary="Клиент-сборщик")
-async def get_collector(collector_id: int, db: AsyncSession = Depends(get_session)) -> CollectorRead:
-    return collectors_uc.to_read(await collectors_uc.get(db, collector_id))
-
-
-@router.patch("/{collector_id}", response_model=CollectorRead, dependencies=[Depends(get_current_user)], summary="Изменить клиента-сборщика")
-async def patch_collector(collector_id: int, body: CollectorUpdateRequest, db: AsyncSession = Depends(get_session)) -> CollectorRead:
-    return collectors_uc.to_read(await collectors_uc.patch(db, collector_id, body))
-
-
-@router.delete("/{collector_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(get_current_user)], summary="Удалить клиента-сборщика")
-async def delete_collector(collector_id: int, db: AsyncSession = Depends(get_session)) -> Response:
-    await collectors_uc.remove(db, collector_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)

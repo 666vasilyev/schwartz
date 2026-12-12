@@ -23,7 +23,6 @@ from .collection_job import (
 )
 from .collector import (
     create_collector,
-    delete_collector,
     get_collector,
     get_collector_by_name,
     list_collectors,
@@ -105,7 +104,6 @@ from .story_cluster import (
 __all__ = [
     # dispatch log (жалобы и отчёты)
     "create_collector",
-    "delete_collector",
     "get_collector",
     "get_collector_by_name",
     "list_collectors",

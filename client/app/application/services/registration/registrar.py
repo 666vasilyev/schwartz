@@ -1,5 +1,5 @@
 """
-Саморегистрация клиента-сборщика на сервере и heartbeat.
+Добавление клиента-сборщика на сервер: регистрация при старте и повтор раз в минуту (heartbeat).
 
 Включается, только если заданы SERVER_URL, COLLECTOR_NAME и COLLECTOR_PUBLIC_URL; иначе клиент
 работает как раньше (сервер сам знает его адрес через COLLECTOR_BASE_URL). Сервер недоступен —
@@ -47,32 +47,18 @@ async def _register(client: httpx.AsyncClient, settings: Settings) -> dict:
 
 
 async def run(settings: Settings) -> None:
-    """Регистрируется и шлёт heartbeat до отмены; при потере записи на сервере (404) регистрируется заново."""
-    collector_id: int | None = None
+    """Регистрируется на сервере и повторяет вызов раз в минуту: регистрация идемпотентна и служит heartbeat'ом."""
     interval = 60
     async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT) as client:
         while True:
             try:
-                if collector_id is None:
-                    data = await _register(client, settings)
-                    collector_id = int(data["id"])
-                    interval = int(data.get("heartbeat_interval_seconds") or 60)
-                    logger.info("collector_registered", collector_id=collector_id, server=settings.server_url)
-                else:
-                    resp = await client.post(
-                        f"{settings.server_url.rstrip('/')}/api/v1/collectors/{collector_id}/heartbeat",
-                        headers=_headers(settings),
-                        params={"version": settings.collector_version},
-                    )
-                    if resp.status_code == 404:  # запись удалили на сервере
-                        collector_id = None
-                        continue
-                    resp.raise_for_status()
+                data = await _register(client, settings)
+                interval = int(data.get("heartbeat_interval_seconds") or 60)
+                logger.debug("collector_register_ok", collector_id=data.get("id"), server=settings.server_url)
                 await asyncio.sleep(interval)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 — сервер недоступен/отверг: пробуем позже
-                collector_id = None
                 logger.warning("collector_registration_failed", error=str(exc), retry_in=_RETRY_SECONDS)
                 await asyncio.sleep(_RETRY_SECONDS)
 

@@ -1,4 +1,4 @@
-"""Реестр клиентов-сборщиков: регистрация, добавление вручную, список, изменение, heartbeat."""
+"""Реестр клиентов-сборщиков: регистрация (она же heartbeat) и список для /collection/workers."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -9,19 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.infrastructure import repositories as repo
 from app.infrastructure.db.orm.models import Collector
-from app.presentation.schemas.collectors import (
-    KNOWN_PLATFORMS,
-    CollectorCreateRequest,
-    CollectorRead,
-    CollectorRegisterRequest,
-    CollectorUpdateRequest,
-)
+from app.presentation.schemas.collectors import KNOWN_PLATFORMS, CollectorRead, CollectorRegisterRequest
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
-
-_STATUSES = ("active", "disabled")
-
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -105,62 +96,5 @@ async def register(db: AsyncSession, body: CollectorRegisterRequest) -> Collecto
     return row
 
 
-async def create(db: AsyncSession, body: CollectorCreateRequest) -> Collector:
-    """Ручное добавление оператором (клиент ещё может быть не запущен: last_seen_at пуст)."""
-    if await repo.get_collector_by_name(db, body.name.strip()) is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Сборщик '{body.name}' уже существует")
-    row = await repo.create_collector(
-        db,
-        name=body.name.strip(),
-        base_url=_normalize_url(body.base_url),
-        platforms=_normalize_platforms(body.platforms),
-        registered_via="manual",
-        version=body.version,
-        vpn_address=body.vpn_address,
-        description=body.description,
-    )
-    await db.commit()
-    return row
-
-
 async def list_all(db: AsyncSession) -> list[Collector]:
     return await repo.list_collectors(db)
-
-
-async def get(db: AsyncSession, collector_id: int) -> Collector:
-    row = await repo.get_collector(db, collector_id)
-    if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Сборщик не найден")
-    return row
-
-
-async def patch(db: AsyncSession, collector_id: int, body: CollectorUpdateRequest) -> Collector:
-    await get(db, collector_id)
-    fields = body.model_dump(exclude_unset=True)
-    if "base_url" in fields and fields["base_url"] is not None:
-        fields["base_url"] = _normalize_url(fields["base_url"])
-    if "platforms" in fields and fields["platforms"] is not None:
-        fields["platforms"] = _normalize_platforms(fields["platforms"])
-    if "status" in fields and fields["status"] not in _STATUSES:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="status: active | disabled")
-    row = await repo.update_collector(db, collector_id, **fields)
-    assert row is not None
-    await db.commit()
-    return row
-
-
-async def remove(db: AsyncSession, collector_id: int) -> None:
-    await get(db, collector_id)
-    await repo.delete_collector(db, collector_id)
-    await db.commit()
-
-
-async def heartbeat(db: AsyncSession, collector_id: int, version: str | None = None) -> Collector:
-    row = await get(db, collector_id)
-    fields: dict = {"last_seen_at": _utcnow()}
-    if version:
-        fields["version"] = version
-    row = await repo.update_collector(db, row.id, **fields)
-    assert row is not None
-    await db.commit()
-    return row
