@@ -50,6 +50,39 @@ _REQUEST = {
 }
 
 
+def source_contact_lines(source: object) -> list[str]:
+    """Реквизиты площадки из карточки источника (пустые поля пропускаются)."""
+    items = [
+        ("Юридическое лицо", getattr(source, "legal_entity", None)),
+        ("Контактное лицо", getattr(source, "contact_person", None)),
+        ("Телефон", getattr(source, "contact_phone", None)),
+        ("Адрес", getattr(source, "contact_address", None)),
+        ("Страница подачи жалоб", getattr(source, "complaint_url", None)),
+        ("Примечание", getattr(source, "contact_notes", None)),
+    ]
+    return [f"{title}: {value}" for title, value in items if value]
+
+
+def regulator_lines(categories: list) -> list[str]:
+    """Данные регуляторов групп (категорий) источника; категории без этих данных пропускаются."""
+    lines: list[str] = []
+    for c in categories:
+        parts = [
+            ("Регулятор", getattr(c, "regulator_name", None)),
+            ("Контактное лицо", getattr(c, "regulator_contact_person", None)),
+            ("Телефон", getattr(c, "regulator_phone", None)),
+            ("Адрес", getattr(c, "regulator_address", None)),
+            ("Сайт", getattr(c, "regulator_website", None)),
+            ("E-mail", getattr(c, "decision_center_email", None)),
+            ("Примечание", getattr(c, "regulator_notes", None)),
+        ]
+        filled = [f"  {title}: {value}" for title, value in parts if value]
+        if filled:
+            lines.append(f"Группа источников «{c.name}»:")
+            lines += filled
+    return lines
+
+
 @dataclass(frozen=True)
 class Document:
     subject: str
@@ -73,6 +106,7 @@ def build_complaint(
     published_at: datetime | None,
     comment: str | None,
     created_at: datetime,
+    source_contacts: list[str] | None = None,
 ) -> Document:
     text = (post_text or "").strip()
     if len(text) > MAX_POST_TEXT_CHARS:
@@ -90,6 +124,10 @@ def build_complaint(
         f"Ссылка на материал: {post_url or 'не указана'}",
         f"Дата публикации: {_fmt_dt(published_at)}",
         "",
+    ]
+    if source_contacts:
+        lines += ["Реквизиты площадки:"] + source_contacts + [""]
+    lines += [
         "Текст материала:",
         text or "(текст отсутствует)",
         "",
@@ -126,6 +164,8 @@ def build_regulator_report(
     posts_total: int,
     posts: list[ReportPostRef],
     created_at: datetime,
+    source_contacts: list[str] | None = None,
+    regulators: list[str] | None = None,
 ) -> Document:
     lines = [
         f"Отчёт для уполномоченного органа: {title}",
@@ -144,6 +184,10 @@ def build_regulator_report(
         "Содержание:",
         summary,
     ]
+    if source_contacts:
+        lines += ["", "Реквизиты площадки первоисточника:"] + source_contacts
+    if regulators:
+        lines += ["", "Регуляторы групп источников:"] + regulators
     if assessment:
         lines += ["", "Оценка:", assessment]
     if recommendations:

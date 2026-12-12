@@ -25,6 +25,14 @@ async def _load_categories(db: AsyncSession, category_names: list[str]) -> list[
     return list(res.scalars().all())
 
 
+def _check_columns(extra: dict[str, str | None]) -> dict[str, str | None]:
+    """Дополнительные поля (контакты площадки и т.п.) — только существующие колонки sources."""
+    unknown = [k for k in extra if k not in Source.__table__.columns]
+    if unknown:
+        raise TypeError(f"Неизвестные поля источника: {unknown}")
+    return extra
+
+
 async def add_source(
     db: AsyncSession,
     *,
@@ -51,6 +59,7 @@ async def add_source(
     source_metadata: dict | None = None,
     moderation_email: str | None = None,
     local_authority_email: str | None = None,
+    **contacts: str | None,
 ) -> Source:
     row = Source(
         url=url,
@@ -75,6 +84,7 @@ async def add_source(
         source_metadata=source_metadata,
         moderation_email=moderation_email,
         local_authority_email=local_authority_email,
+        **_check_columns(contacts),
     )
     if category_names:
         row.categories = await _load_categories(db, category_names)
@@ -137,6 +147,7 @@ async def update_source(
     image_updated_at: datetime | None | object = _OMIT,
     moderation_email: str | None | object = _OMIT,
     local_authority_email: str | None | object = _OMIT,
+    **contacts: str | None,
 ) -> Source | None:
     row = await get_source_by_id(db, source_id)
     if row is None:
@@ -174,6 +185,7 @@ async def update_source(
         "image_updated_at": image_updated_at,
         "moderation_email": moderation_email,
         "local_authority_email": local_authority_email,
+        **_check_columns(contacts),
     }
     for attr, value in fields.items():
         if value is not _OMIT:

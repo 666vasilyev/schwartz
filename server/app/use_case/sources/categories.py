@@ -17,6 +17,7 @@ from app.infrastructure.repositories.source_category import (
 )
 from app.presentation.schemas.source import SourceRead
 from app.presentation.schemas.source_category import (
+    REGULATOR_FIELDS,
     SourceCategoryCreateRequest,
     SourceCategoryListResponse,
     SourceCategoryRead,
@@ -36,6 +37,7 @@ async def create(db: AsyncSession, body: SourceCategoryCreateRequest) -> SourceC
         name=body.name,
         description=body.description,
         decision_center_email=body.decision_center_email,
+        **body.model_dump(include=set(REGULATOR_FIELDS)),
     )
     await db.commit()
     return SourceCategoryRead.model_validate(obj)
@@ -78,7 +80,11 @@ async def patch(
         if "decision_center_email" in body.model_fields_set
         else {}
     )
-    obj = await update_category(db, obj, name=body.name, description=body.description, **email_kw)
+    # Поля регулятора: только переданные в запросе (null/"" — очистка)
+    regulator_kw = body.model_dump(include=set(REGULATOR_FIELDS), exclude_unset=True)
+    obj = await update_category(
+        db, obj, name=body.name, description=body.description, **email_kw, **regulator_kw
+    )
     await db.commit()
     return SourceCategoryRead.model_validate(obj)
 

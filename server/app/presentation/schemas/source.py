@@ -6,14 +6,30 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from app.infrastructure.db.orm.models import SourceStatus, SourceType
+from app.presentation.schemas.types import CleanText
 from app.utils.emails import normalize_email
 from app.utils.source_image import build_source_image_url
+
+
+class SourceContacts(BaseModel):
+    """Контактные данные площадки (подставляются в жалобы, см. use_case/complaints). Все поля необязательные;
+    в PATCH пустая строка/null очищает поле."""
+
+    contact_phone: CleanText = Field(None, max_length=64, description="Телефон администрации/модерации площадки")
+    contact_person: CleanText = Field(None, max_length=255, description="Контактное лицо (ФИО, должность)")
+    contact_address: CleanText = Field(None, max_length=512, description="Почтовый/юридический адрес площадки")
+    legal_entity: CleanText = Field(None, max_length=255, description="Юридическое лицо — владелец площадки")
+    complaint_url: CleanText = Field(None, max_length=512, description="Страница/форма подачи жалоб на площадке")
+    contact_notes: CleanText = Field(None, description="Примечание к контактам")
+
+
+CONTACT_FIELDS = tuple(SourceContacts.model_fields)  # единственный список полей — берётся из модели
 
 
 # ── Request schemas ────────────────────────────────────────────────────────
 
 
-class SourceCreateRequest(BaseModel):
+class SourceCreateRequest(SourceContacts):
     url: str = Field(..., min_length=4, description="Ссылка на паблик VK или на RSS/Atom")
     name: str | None = Field(None, max_length=512)
     source_type: SourceType | None = Field(None, description="Тип источника: vk или rss")
@@ -42,7 +58,7 @@ class SourceCreateRequest(BaseModel):
         return normalize_email(v)
 
 
-class SourceUpdateRequest(BaseModel):
+class SourceUpdateRequest(SourceContacts):
     model_config = ConfigDict(extra="ignore")
 
     name: str | None = Field(None, max_length=512)
@@ -66,6 +82,7 @@ class SourceUpdateRequest(BaseModel):
     moderation_email: str | None = Field(None, max_length=255, description="Пустая строка/null — очистить")
     local_authority_email: str | None = Field(None, max_length=255, description="Пустая строка/null — очистить")
     # Legacy fields
+
 
     @field_validator("moderation_email", "local_authority_email")
     @classmethod
@@ -96,7 +113,7 @@ class BulkUpdateRequest(BaseModel):
 # ── Response schemas ───────────────────────────────────────────────────────
 
 
-class SourceRead(BaseModel):
+class SourceRead(SourceContacts):
     id: int
     name: str | None = None
     url: str

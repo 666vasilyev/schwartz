@@ -14,9 +14,14 @@ from app.infrastructure.repositories.source_category import get_category  # noqa
 from psycopg.errors import UniqueViolation
 from sqlalchemy.exc import IntegrityError
 from app.infrastructure.vk.vk_public_url import normalize_vk_url, public_path_segment_from_url
-from app.presentation.schemas.source import SourceCreateRequest, SourceRead
+from app.presentation.schemas.source import CONTACT_FIELDS, SourceCreateRequest, SourceRead
 from app.use_case.sources import vk_resolve
 from app.utils.logger import get_logger
+
+def contact_fields(body: SourceCreateRequest) -> dict:
+    """Контактные поля площадки из запроса — для add_source(**...)."""
+    return body.model_dump(include=set(CONTACT_FIELDS))
+
 
 logger = get_logger(__name__)
 
@@ -87,6 +92,7 @@ async def execute(db: AsyncSession, body: SourceCreateRequest) -> SourceRead:
                 owner_id=body.owner_id,
                 moderation_email=body.moderation_email,
                 local_authority_email=body.local_authority_email,
+                **contact_fields(body),
                 category_names=category_names,
             )
             logger.info("source_registered_telegram", source_id=row.id, url=norm)
@@ -123,6 +129,7 @@ async def execute(db: AsyncSession, body: SourceCreateRequest) -> SourceRead:
                 owner_id=body.owner_id,
                 moderation_email=body.moderation_email,
                 local_authority_email=body.local_authority_email,
+                **contact_fields(body),
                 category_names=category_names,
             )
             logger.info("source_registered_rss", source_id=row.id, url=norm)
@@ -161,6 +168,7 @@ async def execute(db: AsyncSession, body: SourceCreateRequest) -> SourceRead:
             owner_id=body.owner_id,
             moderation_email=body.moderation_email,
             local_authority_email=body.local_authority_email,
+            **contact_fields(body),
             category_names=category_names,
         )
         logger.info("source_registered", source_id=row.id, url=norm, vk_owner_id=vk_owner_id)

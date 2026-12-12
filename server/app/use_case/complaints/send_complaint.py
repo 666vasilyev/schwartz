@@ -10,7 +10,12 @@ from datetime import datetime, timezone
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.services.complaints.documents import MEASURE_ROLE, RecipientRole, build_complaint
+from app.application.services.complaints.documents import (
+    MEASURE_ROLE,
+    RecipientRole,
+    build_complaint,
+    source_contact_lines,
+)
 from app.infrastructure.repositories import get_source_by_id, list_posts_with_source_by_ids
 from app.presentation.schemas.complaint import ComplaintSendRequest, DispatchResponse
 from app.use_case.complaints import dispatch
@@ -59,6 +64,7 @@ async def execute(db: AsyncSession, body: ComplaintSendRequest, *, user_id: int 
         published_at=post.published_at,
         comment=body.comment,
         created_at=datetime.now(tz=timezone.utc),
+        source_contacts=source_contact_lines(source),
     )
     result = await dispatch.deliver(
         db,

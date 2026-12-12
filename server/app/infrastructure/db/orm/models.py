@@ -60,6 +60,13 @@ class SourceCategoryModel(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Адрес центра принятия решений для отчётов (копия отчёта регулятору, см. use_case/complaints)
     decision_center_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Данные регулятора группы источников — подставляются в жалобы и отчёты (см. use_case/complaints)
+    regulator_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    regulator_contact_person: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    regulator_phone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    regulator_address: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    regulator_website: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    regulator_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -143,6 +150,13 @@ class Source(Base):
     # орган местной власти — меры купирования.
     moderation_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     local_authority_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Контактные данные площадки (подставляются в жалобы)
+    contact_phone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    contact_person: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    contact_address: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    legal_entity: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    complaint_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    contact_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # User/org binding
     owner_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)

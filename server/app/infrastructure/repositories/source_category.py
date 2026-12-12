@@ -36,15 +36,27 @@ async def list_categories(
     return list(res.scalars().all()), total
 
 
+def _check_columns(extra: dict[str, str | None]) -> dict[str, str | None]:
+    """Дополнительные поля (данные регулятора) — только существующие колонки source_categories."""
+    unknown = [k for k in extra if k not in SourceCategoryModel.__table__.columns]
+    if unknown:
+        raise TypeError(f"Неизвестные поля категории: {unknown}")
+    return extra
+
+
 async def create_category(
     db: AsyncSession,
     *,
     name: str,
     description: str | None,
     decision_center_email: str | None = None,
+    **regulator: str | None,
 ) -> SourceCategoryModel:
     obj = SourceCategoryModel(
-        name=name, description=description, decision_center_email=decision_center_email
+        name=name,
+        description=description,
+        decision_center_email=decision_center_email,
+        **_check_columns(regulator),
     )
     db.add(obj)
     await db.flush()
@@ -59,6 +71,7 @@ async def update_category(
     name: str | None = None,
     description: str | None = None,
     decision_center_email: str | None | object = _OMIT,
+    **regulator: str | None,
 ) -> SourceCategoryModel:
     if name is not None:
         obj.name = name
@@ -67,6 +80,9 @@ async def update_category(
     # _OMIT — поле не трогаем; None — адрес очищается
     if decision_center_email is not _OMIT:
         obj.decision_center_email = decision_center_email
+    # Поля регулятора: переданные (в т.ч. None — очистка) записываются, остальные не трогаем
+    for key, value in _check_columns(regulator).items():
+        setattr(obj, key, value)
     await db.flush()
     await db.refresh(obj)
     return obj

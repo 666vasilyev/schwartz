@@ -16,6 +16,8 @@ from app.application.services.complaints.documents import (
     RecipientRole,
     ReportPostRef,
     build_regulator_report,
+    regulator_lines,
+    source_contact_lines,
 )
 from app.core.config import get_settings
 from app.infrastructure.clients.llm import ask_llm_json
@@ -153,6 +155,8 @@ async def execute(db: AsyncSession, body: RegulatorReportRequest, *, user_id: in
         posts_total=cluster.posts_count,
         posts=refs,
         created_at=datetime.now(tz=timezone.utc),
+        source_contacts=source_contact_lines(source),
+        regulators=regulator_lines(list(source.categories)),
     )
 
     results = []
