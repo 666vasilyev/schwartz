@@ -129,7 +129,11 @@ async def query_rows(goal_predicate: str, args: list[Any], *, extra_facts: str =
             *cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            cwd=tmp_dir,
+            # cwd = prolog_dir, а не tmp_dir: rules_comm_methods.pl делает
+            # :- use_module('risks.pl')/('risks_sp.pl') ОТНОСИТЕЛЬНЫМ путём —
+            # он должен резолвиться туда, где реально лежат risks.pl/risks_sp.pl,
+            # а не в каталог временного склеенного файла.
+            cwd=str(prolog_dir),
             env=env,
         )
         try:

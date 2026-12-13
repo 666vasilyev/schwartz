@@ -99,7 +99,9 @@ def build_facts(group_id: int, group_name: str, members: list[tuple[int, dict | 
         lines.append(_atom_fact("группа_код", _NEED_KIND, int(code), name))
 
     subgroup_members: dict[int, list[int]] = {}
-    profile_lines: list[str] = []
+    temp_lines: list[str] = []
+    psy_lines: list[str] = []
+    need_lines: list[str] = []
 
     for user_id, profile in members:
         if profile is None:
@@ -114,24 +116,29 @@ def build_facts(group_id: int, group_name: str, members: list[tuple[int, dict | 
             subgroup_members.setdefault(int(code), []).append(user_id)
 
         for code_int, weight in _normalized(profile["temperament"]["scores"]).items():
-            profile_lines.append(_atom_fact("профиль_по_темпераметру", user_id, code_int, round(weight, 6)))
+            temp_lines.append(_atom_fact("профиль_по_темпераметру", user_id, code_int, round(weight, 6)))
         for code_int, weight in _normalized(profile["psychotype"]["scores"]).items():
-            profile_lines.append(_atom_fact("профиль_по_психотипу", user_id, code_int, round(weight, 6)))
+            psy_lines.append(_atom_fact("профиль_по_психотипу", user_id, code_int, round(weight, 6)))
         for code_int, weight in _normalized(profile["needs"]["scores"]).items():
-            profile_lines.append(_atom_fact("профиль_по_потребностям", user_id, code_int, round(weight, 6)))
+            need_lines.append(_atom_fact("профиль_по_потребностям", user_id, code_int, round(weight, 6)))
 
     names_by_code = {int(c): n for c, n in profiling.TEMPERAMENT.items()}
     names_by_code[MIXED_TEMPERAMENT_CODE] = gc.MIXED_TEMPERAMENT_NAME
     names_by_code.update({int(c): n for c, n in profiling.PSYCHOTYPE.items()})
     names_by_code.update({int(c): n for c, n in profiling.NEEDS.items()})
 
+    # Клаузы одного предиката держим рядом (без этого swipl сыплет безобидные, но
+    # шумные "Clauses ... are not together in the source-file" на каждый разрыв).
     for subgroup_code, user_ids in subgroup_members.items():
         name = names_by_code.get(subgroup_code, str(subgroup_code))
         lines.append(_atom_fact("подгруппы_в_группе", group_id, subgroup_code, name))
+    for subgroup_code, user_ids in subgroup_members.items():
         for uid in user_ids:
             lines.append(_atom_fact("пользователи_в_подгруппе", subgroup_code, uid))
 
-    lines.extend(profile_lines)
+    lines.extend(temp_lines)
+    lines.extend(psy_lines)
+    lines.extend(need_lines)
     return "\n".join(lines) + "\n"
 
 
