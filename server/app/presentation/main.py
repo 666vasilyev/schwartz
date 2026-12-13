@@ -40,6 +40,7 @@ from app.presentation.api.routes.vozd_profiling import router as vozd_profiling_
 from app.presentation.api.routes.vozd_roles import router as vozd_roles_router
 from app.presentation.api.routes.vozd_values import router as vozd_values_router
 from app.presentation.api.routes.vozd_groups_classification import router as vozd_groups_classification_router
+from app.presentation.api.routes.vozd_impact import router as vozd_impact_router
 from app.presentation.middleware.request_logging import RequestLoggingMiddleware
 from app.utils.log_events import Events
 from app.utils.logger import configure_logging, get_logger
@@ -173,6 +174,7 @@ app.include_router(vozd_profiling_router)
 app.include_router(vozd_roles_router)
 app.include_router(vozd_values_router)
 app.include_router(vozd_groups_classification_router)
+app.include_router(vozd_impact_router)
 app.include_router(vozd_router)
 
 

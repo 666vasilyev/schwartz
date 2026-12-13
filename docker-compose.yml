@@ -30,6 +30,7 @@ services:
       # Файлы проектов wall/vozd (не публикуются nginx'ом, только через API)
       - user_files:/app/files
       - ./server/prompts:/app/server/prompts
+      - ./server/prolog:/app/server/prolog
       # Готовый docker-образ клиента-сборщика (docker save) — отдаётся GET /api/v1/collectors/template/image
       - ./collector_template:/app/collector_template:ro
     ports:

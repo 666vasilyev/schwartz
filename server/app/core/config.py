@@ -144,6 +144,15 @@ class Settings(BaseSettings):
     vozd_scheduler_tick_seconds: float = 60.0
     vozd_comments_refresh_days_default: int = 7
 
+    # ── Анализ воздействия: экспертная база знаний SWI-Prolog (выбор добровольно
+    # приемлемых методов/способов воздействия по группе/подгруппе; см.
+    # infrastructure/clients/prolog_client.py и use_case/vozd/impact.py) ──────
+    # Файлы .pl лежат отдельно от кода приложения (volume в docker-compose,
+    # как и vozd_prompts), чтобы правки экспертной базы не требовали пересборки.
+    prolog_dir: str = "./server/prolog"
+    swipl_path: str = "swipl"
+    prolog_timeout_seconds: float = 30.0
+
     # ── Жалобы и отчёты (см. app/use_case/complaints) ──────────────────────
     # SMTP для отправки жалоб и отчётов регулятору. Пустой smtp_host — отправка
     # невозможна (запрос с dry_run=false завершится ошибкой 503).
