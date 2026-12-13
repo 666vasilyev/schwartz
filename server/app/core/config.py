@@ -149,7 +149,7 @@ class Settings(BaseSettings):
     # infrastructure/clients/prolog_client.py и use_case/vozd/impact.py) ──────
     # Файлы .pl лежат отдельно от кода приложения (volume в docker-compose,
     # как и vozd_prompts), чтобы правки экспертной базы не требовали пересборки.
-    prolog_dir: str = "./server/prolog"
+    prolog_dir: str = "/app/server/prolog"
     swipl_path: str = "swipl"
     prolog_timeout_seconds: float = 30.0
 
