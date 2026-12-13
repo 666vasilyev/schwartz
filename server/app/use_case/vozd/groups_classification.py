@@ -255,6 +255,7 @@ def _verified_item(v: VozdGroupVerifiedUser, user: VozdUser | None) -> dict[str,
         "first_name": user.first_name if user else None,
         "last_name": user.last_name if user else None,
         "username": user.username if user else None,
+        "avatar_url": common.avatar_url(user) if user else None,
         "note": v.note,
         "created_at": common.iso(v.created_at),
     }
@@ -451,6 +452,7 @@ async def subgroups_users(db, group_id: int, kind: str, code: str) -> dict[str, 
                     "first_name": u.first_name,
                     "last_name": u.last_name,
                     "username": u.username,
+                    "avatar_url": common.avatar_url(u),
                 }
             )
     return {

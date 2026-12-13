@@ -371,6 +371,7 @@ async def list_roles(db, group_id: int) -> dict[str, Any]:
                 "first_name": u.first_name,
                 "last_name": u.last_name,
                 "username": u.username,
+                "avatar_url": common.avatar_url(u),
                 "confidence": r.confidence,
                 "computed_at": common.iso(r.computed_at),
             }

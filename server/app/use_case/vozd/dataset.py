@@ -88,6 +88,7 @@ def _user_info(u: VozdUser) -> dict[str, Any]:
         "first_name": u.first_name,
         "last_name": u.last_name,
         "username": u.username,
+        "avatar_url": common.avatar_url(u),
         "profile_status": u.profile_status,
         "sex": _SEX.get(p.get("sex")),
         "birth_date": p.get("bdate"),
